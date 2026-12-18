@@ -1,171 +1,164 @@
 <!DOCTYPE html>
 <html lang="ja">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-  <meta name="theme-color" content="#3c2618" />
-  <title>おやつディフェンス！G軍団襲来</title>
-  <link rel="stylesheet" href="style.css" />
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>おやつディフェンス！G軍団襲来</title>
+    <link rel="stylesheet" href="style.css">
 </head>
 <body>
-  <div id="game-shell" class="game-shell">
-    <!-- 上部HUD -->
-    <header id="hud" class="hud">
-      <div class="hud-row">
-        <div class="hud-stat"><span class="hud-label">WAVE</span><span id="hud-wave" class="hud-val">1</span></div>
-        <div class="hud-stat"><span class="hud-label">SCORE</span><span id="hud-score" class="hud-val">0</span></div>
-        <div class="hud-stat hud-money-wrap"><span class="hud-label">資金</span><span id="hud-money" class="hud-val money">¥180</span></div>
-        <button id="btn-mute" class="icon-btn" type="button" aria-label="サウンド切替">🔊</button>
-      </div>
-      <div class="hud-hp-row">
-        <span class="hp-icon">🍰</span>
-        <div class="hp-track"><div id="hud-hp-bar" class="hp-bar"></div></div>
-        <span id="hud-hp-text" class="hp-text">100/100</span>
-        <span id="hud-wave-left" class="wave-left">残0</span>
-      </div>
-    </header>
-
-    <!-- メインステージ -->
-    <main id="stage-wrap" class="stage-wrap">
-      <canvas id="game-canvas"></canvas>
-
-      <!-- 警告ティッカー -->
-      <div id="alert-banner" class="alert-banner hidden"></div>
-
-      <!-- WAVEクリア通知 -->
-      <div id="wave-toast" class="wave-toast hidden"></div>
-
-      <!-- ゲームオーバー気絶演出 -->
-      <div id="dizzy-overlay" class="overlay dizzy-overlay hidden">
-        <div class="dizzy-eyes">
-          <div class="dizzy-eye"><span class="spiral">◎</span></div>
-          <div class="dizzy-eye"><span class="spiral">◎</span></div>
-        </div>
-        <div class="dizzy-text">うわああぁぁっ！<br />おやつ全滅…目が回る…！</div>
-      </div>
-
-      <!-- スプラッシュロゴ -->
-      <section id="screen-splash" class="overlay screen-splash">
-        <div class="splash-logo">Pokkuri-J-games</div>
-        <div class="splash-presents">PRESENTS</div>
-        <div class="splash-hint">タップでスキップ</div>
-      </section>
-
-      <!-- タイトル画面 -->
-      <section id="screen-title" class="overlay screen-title hidden">
-        <div class="title-badge">テーブル防衛アクションTD</div>
-        <h1 class="game-title">おやつディフェンス！<br /><span>G軍団襲来</span></h1>
-        <div class="title-points">
-          <span>🍰 上のおやつを守り抜け</span>
-          <span>🥚 卵はくん煙無効・新聞で潰せ</span>
-          <span>❄️ 孵化Gは冷却→新聞で連鎖粉砕</span>
-          <span>🪤 ネズミ2種は捕り罠（最大3個）のみ有効</span>
-        </div>
-        <button id="btn-start" class="primary-btn" type="button">START</button>
-        <div class="title-sub-btns">
-          <button id="btn-show-ranking" class="sub-btn" type="button">🏆 ランキング</button>
-          <button id="btn-show-demo" class="sub-btn" type="button">▶ デモを見る</button>
-        </div>
-        <div class="copyright">© 2026 Pokkuri-J-games</div>
-      </section>
-
-      <!-- デモ中オーバーレイ -->
-      <div id="demo-banner" class="demo-banner hidden">
-        <span class="demo-badge">DEMO PLAY</span>
-        <span class="demo-tap">タップでSTART</span>
-      </div>
-
-      <!-- ランキング画面 -->
-      <section id="screen-ranking" class="overlay screen-ranking hidden">
-        <h2 class="panel-title">🏆 ハイスコアランキング</h2>
-        <ol id="ranking-list" class="ranking-list"></ol>
-        <div class="panel-btns">
-          <button id="btn-rank-start" class="primary-btn" type="button">PLAY</button>
-          <button id="btn-rank-back" class="sub-btn" type="button">タイトルへ</button>
-        </div>
-        <div class="auto-note">しばらく放置するとタイトルへ戻ります</div>
-      </section>
-
-      <!-- リザルト & 名前入力 -->
-      <section id="screen-result" class="overlay screen-result hidden">
-        <h2 class="panel-title">ゲームオーバー</h2>
-        <div class="result-stats">
-          <div class="res-box"><span class="res-label">SCORE</span><span id="res-score" class="res-val">0</span></div>
-          <div class="res-box"><span class="res-label">WAVE</span><span id="res-wave" class="res-val">1</span></div>
-          <div class="res-box"><span class="res-label">駆除数</span><span id="res-kills" class="res-val">0</span></div>
+    <div id="app">
+        <!-- 上部コンパクトHUD（v3そのまま） -->
+        <div id="hud">
+            <div class="hud-row">
+                <div class="hud-group">
+                    <div class="pill"><span class="lbl">WAVE</span><span class="val" id="hud-wave">1</span></div>
+                    <div class="pill"><span class="lbl">SCORE</span><span class="val" id="hud-score">0</span></div>
+                    <div class="pill gold"><span class="lbl">資金</span><span class="val" id="hud-gold">¥120</span></div>
+                    <div class="pill spider"><span class="lbl">軍曹</span><span class="val" id="hud-spider">0/3</span></div>
+                </div>
+                <div class="hud-group">
+                    <button class="icon-btn" id="pause-btn" aria-label="一時停止">⏸</button>
+                    <button class="icon-btn" id="mute-btn" aria-label="ミュート">🔊</button>
+                </div>
+            </div>
+            <div class="hud-row">
+                <div class="hp-wrap">
+                    <span class="hp-label">🍰おやつHP</span>
+                    <div class="hp-bar-bg"><div id="hp-bar-fill"></div></div>
+                    <span id="hp-text">100/100</span>
+                </div>
+            </div>
         </div>
 
-        <form id="rank-entry-form" class="rank-entry-form hidden" autocomplete="off">
-          <div id="rank-in-text" class="rank-in-badge">ランクイン！</div>
-          <label for="player-name-input" class="input-label">名前（最大8文字）</label>
-          <div class="input-row">
-            <input id="player-name-input" type="text" maxlength="8" placeholder="ななし" />
-            <button id="btn-save-rank" class="accent-btn" type="submit">登録</button>
-          </div>
-        </form>
-
-        <div class="panel-btns">
-          <button id="btn-retry" class="primary-btn" type="button">もう一回！</button>
-          <button id="btn-result-rank" class="sub-btn" type="button">ランキング</button>
-          <button id="btn-result-title" class="sub-btn" type="button">タイトル</button>
+        <!-- 中央ゲームフィールド -->
+        <div id="field-wrap">
+            <canvas id="game-canvas"></canvas>
+            <div id="demo-banner" class="hidden">DEMO PLAY - タップで開始</div>
         </div>
-      </section>
-    </main>
 
-    <!-- 下部2段ツールバー（4×2・撤去ボタンなし） -->
-    <footer id="toolbar" class="toolbar">
-      <div class="tool-row" aria-label="手動武器">
-        <button class="tool-btn active" data-tool="newspaper" type="button">
-          <span class="t-icon">🗞️</span>
-          <span class="t-name">新聞</span>
-          <span class="t-meta">無料</span>
-        </button>
-        <button class="tool-btn" data-tool="spray" type="button">
-          <span class="t-icon">🧴</span>
-          <span class="t-name">スプレー</span>
-          <span class="t-meta">¥6</span>
-        </button>
-        <button class="tool-btn" data-tool="freeze" type="button">
-          <span class="t-icon">❄️</span>
-          <span class="t-name">冷却</span>
-          <span class="t-meta">¥12</span>
-        </button>
-        <button id="btn-smoke" class="tool-btn bomb-btn" data-tool="smoke" type="button">
-          <span class="t-icon">💨</span>
-          <span class="t-name">くん煙</span>
-          <span id="smoke-meta" class="t-meta">残1</span>
-        </button>
-      </div>
-      <div class="tool-row" aria-label="設置ユニット">
-        <button class="tool-btn unit-btn" data-tool="sticky" type="button">
-          <span class="t-icon">🟨</span>
-          <span class="t-name">粘着</span>
-          <span class="t-meta">¥45</span>
-        </button>
-        <button class="tool-btn unit-btn" data-tool="poison" type="button">
-          <span class="t-icon">☠️</span>
-          <span class="t-name">毒餌</span>
-          <span class="t-meta">¥55</span>
-        </button>
-        <button class="tool-btn unit-btn" data-tool="spider" type="button">
-          <span class="t-icon">🕷️</span>
-          <span class="t-name">軍曹</span>
-          <span id="spider-meta" class="t-meta">¥95 0/3</span>
-        </button>
-        <button class="tool-btn unit-btn" data-tool="mousetrap" type="button">
-          <span class="t-icon">🪤</span>
-          <span class="t-name">ﾈｽﾞﾐ捕り</span>
-          <span id="trap-meta" class="t-meta">¥60 0/3</span>
-        </button>
-      </div>
-    </footer>
-  </div>
+        <!-- 下部2段ツールバー（4×2・撤去ボタンなし） -->
+        <div id="toolbar">
+            <!-- 上段：手動武器 -->
+            <div class="tool-row">
+                <button class="tool-btn active" data-tool="newspaper">
+                    <div class="t-top"><span class="t-ico">📰</span>新聞</div>
+                    <div class="t-cost free">無料</div>
+                </button>
+                <button class="tool-btn" data-tool="spray" id="btn-spray">
+                    <div class="t-top"><span class="t-ico">💨</span>スプレー</div>
+                    <div class="t-cost">¥6/発</div>
+                </button>
+                <button class="tool-btn" data-tool="freeze" id="btn-freeze">
+                    <div class="t-top"><span class="t-ico">❄️</span>冷却</div>
+                    <div class="t-cost">¥12/発</div>
+                </button>
+                <button class="tool-btn bomb-btn" data-tool="bomb" id="btn-bomb">
+                    <div class="t-top"><span class="t-ico">💣</span>くん煙</div>
+                    <div class="t-cost" id="cost-bomb">¥180 残1</div>
+                </button>
+            </div>
+            <!-- 下段：設置ユニット/トラップ -->
+            <div class="tool-row">
+                <button class="tool-btn" data-tool="sticky" id="btn-sticky">
+                    <div class="t-top"><span class="t-ico">🏠</span>粘着</div>
+                    <div class="t-cost">¥40・3匹</div>
+                </button>
+                <button class="tool-btn" data-tool="poison" id="btn-poison">
+                    <div class="t-top"><span class="t-ico">☠️</span>毒餌</div>
+                    <div class="t-cost">¥50・5回</div>
+                </button>
+                <button class="tool-btn" data-tool="spider" id="btn-spider">
+                    <div class="t-top"><span class="t-ico">🕷️</span>軍曹</div>
+                    <div class="t-cost" id="cost-spider">¥110 0/3</div>
+                </button>
+                <button class="tool-btn" data-tool="mousetrap" id="btn-mousetrap">
+                    <div class="t-top"><span class="t-ico">🪤</span>ネズミ捕</div>
+                    <div class="t-cost" id="cost-mousetrap">¥60 0/3</div>
+                </button>
+            </div>
+        </div>
 
-  <!-- 完全オフライン：ローカルPixiJS（v7.4.2）と各モジュール -->
-  <script src="pixi.min.js"></script>
-  <script src="config.js"></script>
-  <script src="audio.js"></script>
-  <script src="graphics.js"></script>
-  <script src="main.js"></script>
+        <!-- 1. スプラッシュロゴ画面 -->
+        <div id="splash-screen" class="overlay">
+            <div class="splash-brand">Pokkuri-J-games</div>
+            <div class="splash-presents">PRESENTS</div>
+        </div>
+
+        <!-- 2. タイトル画面 -->
+        <div id="title-screen" class="overlay hidden">
+            <div class="title-badge">TOWER DEFENSE × ACTION</div>
+            <h1 class="title-logo">おやつディフェンス！<br>G軍団襲来</h1>
+            <div class="icon-guide">
+                <div>📰 無料・氷結2.5倍・卵破壊</div>
+                <div>💨 逃走＆毒ダメージ(誤爆注意)</div>
+                <div>❄️ 凍結3.2秒(孵化G連鎖粉砕)</div>
+                <div>💣 1W1回一掃(卵・ネズミ無効)</div>
+                <div>🏠 粘着(3匹満杯・迂回G注意)</div>
+                <div>☠️ 毒餌→毒フン連鎖</div>
+                <div>🕷️ 軍曹(上限3・拘束捕食)</div>
+                <div>🪤 ネズミ捕(最大3・古い順消滅)</div>
+            </div>
+            <div class="btn-row">
+                <button id="start-btn" class="primary-btn">START</button>
+                <button id="open-rank-btn" class="secondary-btn">🏆 ランキング</button>
+            </div>
+            <div class="copyright">© 2026 Pokkuri-J-games</div>
+        </div>
+
+        <!-- 3. ランキング画面 -->
+        <div id="ranking-screen" class="overlay hidden">
+            <div class="rank-card">
+                <h2 class="rank-title">🏆 HIGH SCORE TOP 10</h2>
+                <ul class="rank-list" id="rank-list"></ul>
+            </div>
+            <div class="btn-row">
+                <button id="rank-start-btn" class="primary-btn">START</button>
+                <button id="rank-back-btn" class="secondary-btn">戻る</button>
+            </div>
+        </div>
+
+        <!-- 4. ポーズ画面 -->
+        <div id="pause-screen" class="overlay hidden">
+            <h2 style="color:#ffeaa7; font-size:28px; margin-bottom:20px;">PAUSE</h2>
+            <div class="btn-row">
+                <button id="resume-btn" class="primary-btn">再開</button>
+                <button id="quit-btn" class="secondary-btn">タイトルへ</button>
+            </div>
+        </div>
+
+        <!-- 5. ランクイン名前入力画面 -->
+        <div id="name-entry-screen" class="overlay hidden">
+            <div class="entry-card">
+                <div style="font-size:13px; font-weight:900; color:#e67e22;">🎉 TOP 10 ランクイン！</div>
+                <div style="font-size:24px; font-weight:900; color:#c0392b; margin-top:4px;" id="entry-score">0 pts</div>
+                <input type="text" id="player-name-input" class="name-input" maxlength="8" placeholder="なまえ（最大8文字）" autocomplete="off">
+                <button id="save-name-btn" class="primary-btn" style="font-size:17px; padding:10px 34px;">保存して記録</button>
+            </div>
+        </div>
+
+        <!-- 6. ゲームオーバーリザルト画面 -->
+        <div id="gameover-screen" class="overlay hidden">
+            <div class="result-card">
+                <h2 style="font-size:22px; font-weight:900; color:#d63031; margin:0 0 2px;">気絶しました…</h2>
+                <div style="font-size:11px; font-weight:700; color:#7a5a44;">おやつ全滅・天井からの奇襲！</div>
+                <div class="res-grid">
+                    <div class="res-box"><div class="rl">到達WAVE</div><div class="rv" id="res-wave">1</div></div>
+                    <div class="res-box"><div class="rl">最終スコア</div><div class="rv" id="res-score">0</div></div>
+                    <div class="res-box"><div class="rl">総撃破数</div><div class="rv" id="res-kills">0</div></div>
+                </div>
+                <div class="rare-list" id="res-rare-detail">記録なし</div>
+            </div>
+            <div class="btn-row">
+                <button id="retry-btn" class="primary-btn">もう一度</button>
+                <button id="go-rank-btn" class="secondary-btn">🏆 ランキング</button>
+            </div>
+        </div>
+    </div>
+
+    <script src="config.js"></script>
+    <script src="audio.js"></script>
+    <script src="graphics.js"></script>
+    <script src="main.js"></script>
 </body>
 </html>

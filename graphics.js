@@ -1,923 +1,730 @@
-(function (global) {
-  "use strict";
+/**
+ * おやつディフェンス！G軍団襲来 - 描画エンジン
+ * v3のCanvas 2D描画を維持しつつ、images/ の画像があれば自動で差し替え表示
+ */
+window.OYATSU_GRAPHICS = (() => {
+    const CONFIG = window.OYATSU_CONFIG;
+    const loadedImages = {};
 
-  var C = null;
-  var app = null;
-  var textures = {};
-  var layers = {};
-  var maps = {
-    poops: new Map(),
-    traps: new Map(),
-    eggs: new Map(),
-    spiders: new Map(),
-    roaches: new Map(),
-    rats: new Map()
-  };
+    function loadImages(assetMap) {
+        if (!assetMap) return;
+        Object.keys(assetMap).forEach(key => {
+            const src = assetMap[key];
+            if (!src) return;
+            const img = new Image();
+            img.onload = () => {
+                if (img.naturalWidth > 0) loadedImages[key] = img;
+            };
+            img.onerror = () => {
+                // 画像未配置は正常動作としてベクター描画にフォールバック
+            };
+            img.src = src;
+        });
+    }
 
-  var bgSprite = null;
-  var bgOverlayGfx = null;
-  var cakeContainer = null;
-  var cakeSprite = null;
-  var cakeGfx = null;
-  var warnGfx = null;
-  var previewGfx = null;
-  var smokeGfx = null;
-  var giantContainer = null;
-  var giantSprite = null;
-  var giantGfx = null;
+    function getImg(key) {
+        const img = loadedImages[key];
+        return (img && img.complete && img.naturalWidth > 0) ? img : null;
+    }
 
-  var effects = [];
-  var texts = [];
-
-  /* 完全オフライン対応（file://でも動く）画像ローダー：無ければ無言で図形描画へフォールバック */
-  function loadOptionalTextures(assetMap) {
-    if (!assetMap) return;
-    Object.keys(assetMap).forEach(function (key) {
-      var url = assetMap[key];
-      if (!url) return;
-      var img = new Image();
-      img.onload = function () {
-        if (img.naturalWidth > 0) {
-          textures[key] = PIXI.Texture.from(img);
-          if (key === "bg_table" && bgSprite) {
-            bgSprite.texture = textures[key];
-            bgSprite.width = C.W;
-            bgSprite.height = C.H;
-            bgSprite.visible = true;
-          }
+    function drawTable(ctx, W, H) {
+        const bgImg = getImg('bg_table');
+        if (bgImg) {
+            ctx.drawImage(bgImg, 0, 0, W, H);
+        } else {
+            ctx.fillStyle = '#c99762';
+            ctx.fillRect(0, 0, W, H);
+            const plankH = 54;
+            for (let y = 0; y < H; y += plankH) {
+                const idx = Math.floor(y / plankH);
+                ctx.fillStyle = idx % 2 === 0 ? '#c99762' : '#be8b55';
+                ctx.fillRect(0, y, W, plankH);
+                ctx.strokeStyle = 'rgba(90, 52, 22, 0.22)';
+                ctx.lineWidth = 1.5;
+                ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke();
+            }
         }
-      };
-      img.onerror = function () {
-        // 画像未配置は正常動作として図形描画を使用
-      };
-      img.src = url;
-    });
-  }
 
-  function applySpriteTexture(sprite, key, targetW, targetH) {
-    var tex = textures[key];
-    if (!tex) {
-      sprite.visible = false;
-      return false;
-    }
-    if (sprite.texture !== tex) {
-      sprite.texture = tex;
-    }
-    sprite.width = targetW;
-    sprite.height = targetH;
-    sprite.visible = true;
-    return true;
-  }
+        // 外周トラック（ハツカネズミ走行レーン）
+        const m = CONFIG.TRACK_MARGIN;
+        ctx.save();
+        ctx.strokeStyle = 'rgba(255, 245, 225, 0.35)';
+        ctx.lineWidth = 2;
+        ctx.setLineDash([7, 7]);
+        ctx.strokeRect(m, m, W - m * 2, H - m * 2);
+        ctx.restore();
 
-  function init(canvas, config) {
-    C = config;
-    app = new PIXI.Application({
-      view: canvas,
-      width: C.W,
-      height: C.H,
-      backgroundColor: 0x6f472b,
-      antialias: true,
-      resolution: Math.min(window.devicePixelRatio || 1, 2),
-      autoDensity: false
-    });
-
-    layers.bg = new PIXI.Container();
-    layers.poop = new PIXI.Container();
-    layers.trap = new PIXI.Container();
-    layers.egg = new PIXI.Container();
-    layers.cake = new PIXI.Container();
-    layers.entity = new PIXI.Container();
-    layers.warn = new PIXI.Container();
-    layers.fx = new PIXI.Container();
-    layers.preview = new PIXI.Container();
-    layers.gameover = new PIXI.Container();
-
-    app.stage.addChild(
-      layers.bg,
-      layers.poop,
-      layers.trap,
-      layers.egg,
-      layers.cake,
-      layers.entity,
-      layers.warn,
-      layers.fx,
-      layers.preview,
-      layers.gameover
-    );
-
-    buildBackground();
-
-    cakeContainer = new PIXI.Container();
-    cakeGfx = new PIXI.Graphics();
-    cakeSprite = new PIXI.Sprite();
-    cakeSprite.anchor.set(0.5);
-    cakeSprite.visible = false;
-    cakeContainer.addChild(cakeGfx, cakeSprite);
-    layers.cake.addChild(cakeContainer);
-
-    warnGfx = new PIXI.Graphics();
-    layers.warn.addChild(warnGfx);
-
-    previewGfx = new PIXI.Graphics();
-    layers.preview.addChild(previewGfx);
-
-    smokeGfx = new PIXI.Graphics();
-    layers.fx.addChild(smokeGfx);
-
-    giantContainer = new PIXI.Container();
-    giantGfx = new PIXI.Graphics();
-    giantSprite = new PIXI.Sprite();
-    giantSprite.anchor.set(0.5);
-    giantSprite.visible = false;
-    giantContainer.addChild(giantGfx, giantSprite);
-    layers.gameover.addChild(giantContainer);
-
-    loadOptionalTextures(C.ASSETS);
-  }
-
-  function buildBackground() {
-    var wood = new PIXI.Graphics();
-    wood.beginFill(0x8d5e3a);
-    wood.drawRect(0, 0, C.W, C.H);
-    wood.endFill();
-
-    var plankW = 60;
-    for (var px = 0; px < C.W; px += plankW) {
-      wood.beginFill(((px / plankW) % 2 === 0) ? 0x956540 : 0x865836);
-      wood.drawRect(px, 0, plankW, C.H);
-      wood.endFill();
-      wood.lineStyle(1, 0x623d22, 0.35);
-      wood.moveTo(px, 0);
-      wood.lineTo(px, C.H);
+        // 木枠
+        ctx.strokeStyle = '#6b4226';
+        ctx.lineWidth = 10;
+        ctx.strokeRect(5, 5, W - 10, H - 10);
     }
 
-    wood.lineStyle(1, 0x5c381f, 0.16);
-    for (var lx = 12; lx < C.W; lx += 22) {
-      wood.moveTo(lx, 0);
-      for (var ly = 40; ly <= C.H; ly += 40) {
-        wood.lineTo(lx + Math.sin(ly * 0.02 + lx) * 4, ly);
-      }
-    }
+    function drawCake(ctx, CAKE) {
+        ctx.save();
+        ctx.translate(CAKE.x, CAKE.y);
 
-    bgSprite = new PIXI.Sprite();
-    bgSprite.visible = false;
+        // おやつ危険エリア
+        ctx.save();
+        ctx.strokeStyle = 'rgba(255, 71, 87, 0.45)';
+        ctx.fillStyle = 'rgba(255, 71, 87, 0.06)';
+        ctx.lineWidth = 2;
+        ctx.setLineDash([6, 6]);
+        ctx.beginPath(); ctx.arc(0, 0, CAKE.dangerRadius, 0, Math.PI * 2);
+        ctx.fill(); ctx.stroke();
+        ctx.restore();
 
-    // 背景画像があっても常に上に乗るガイド線（外周トラック・危険ゾーン・侵入矢印）
-    bgOverlayGfx = new PIXI.Graphics();
-    bgOverlayGfx.lineStyle(6, 0x4d2e18, 0.88);
-    bgOverlayGfx.drawRect(3, 3, C.W - 6, C.H - 6);
-
-    var t = C.TRACK;
-    bgOverlayGfx.lineStyle(10, 0x3b2212, 0.2);
-    bgOverlayGfx.drawRoundedRect(t.left, t.top, t.right - t.left, t.bottom - t.top, 14);
-    bgOverlayGfx.lineStyle(1.5, 0xe8c9a1, 0.34);
-    bgOverlayGfx.drawRoundedRect(t.left, t.top, t.right - t.left, t.bottom - t.top, 14);
-
-    // おやつ危険ゾーン（赤い点線）
-    var cx = C.CAKE.x;
-    var cy = C.CAKE.y;
-    var dr = C.CAKE.dangerR;
-    var segs = 32;
-    bgOverlayGfx.lineStyle(2, 0xff5252, 0.58);
-    for (var i = 0; i < segs; i += 2) {
-      var a1 = (i / segs) * Math.PI * 2;
-      var a2 = ((i + 1) / segs) * Math.PI * 2;
-      bgOverlayGfx.moveTo(cx + Math.cos(a1) * dr, cy + Math.sin(a1) * dr);
-      bgOverlayGfx.lineTo(cx + Math.cos(a2) * dr, cy + Math.sin(a2) * dr);
-    }
-
-    bgOverlayGfx.lineStyle(0);
-    bgOverlayGfx.beginFill(0x3a1c0d, 0.3);
-    drawArrowHint(bgOverlayGfx, 90, C.H - 12, -Math.PI / 2);
-    drawArrowHint(bgOverlayGfx, 180, C.H - 12, -Math.PI / 2);
-    drawArrowHint(bgOverlayGfx, 270, C.H - 12, -Math.PI / 2);
-    drawArrowHint(bgOverlayGfx, 12, 280, 0);
-    drawArrowHint(bgOverlayGfx, C.W - 12, 280, Math.PI);
-    bgOverlayGfx.endFill();
-
-    layers.bg.addChild(wood, bgSprite, bgOverlayGfx);
-  }
-
-  function drawArrowHint(g, x, y, ang) {
-    var s = 7;
-    g.moveTo(x + Math.cos(ang) * s, y + Math.sin(ang) * s);
-    g.lineTo(x + Math.cos(ang + 2.4) * s, y + Math.sin(ang + 2.4) * s);
-    g.lineTo(x + Math.cos(ang - 2.4) * s, y + Math.sin(ang - 2.4) * s);
-    g.closePath();
-  }
-
-  function drawCake(hp, maxHp, hurtTimer) {
-    var ratio = Math.max(0, hp / maxHp);
-    var cx = C.CAKE.x + (hurtTimer > 0 ? (Math.random() - 0.5) * 6 : 0);
-    var cy = C.CAKE.y + (hurtTimer > 0 ? (Math.random() - 0.5) * 4 : 0);
-    cakeContainer.x = cx;
-    cakeContainer.y = cy;
-
-    var g = cakeGfx;
-    g.clear();
-
-    if (ratio <= 0) {
-      cakeSprite.visible = false;
-      g.lineStyle(2, 0xd7ccc8);
-      g.beginFill(0xfffdf9);
-      g.drawEllipse(0, 4, 34, 24);
-      g.endFill();
-      return;
-    }
-
-    if (applySpriteTexture(cakeSprite, "cake", 68, 68)) {
-      cakeSprite.tint = hurtTimer > 0 ? 0xff8a80 : 0xffffff;
-      cakeSprite.alpha = 0.45 + 0.55 * ratio;
-      return;
-    }
-
-    // 図形フォールバック（お皿＋ショートケーキ）
-    g.beginFill(0x000000, 0.28);
-    g.drawEllipse(2, 7, 36, 26);
-    g.endFill();
-
-    g.lineStyle(2, 0xd7ccc8);
-    g.beginFill(0xfffdf9);
-    g.drawEllipse(0, 4, 34, 24);
-    g.endFill();
-
-    g.lineStyle(1.5, 0x795548);
-    g.beginFill(0xffefc5);
-    g.drawRoundedRect(-22, -10, 44, 20, 6);
-    g.endFill();
-
-    g.lineStyle(0);
-    g.beginFill(0xffffff);
-    g.drawRoundedRect(-22, -14, 44, 10, 5);
-    g.endFill();
-
-    g.beginFill(0xff758f, 0.9);
-    g.drawRect(-20, -2, 40, 4);
-    g.endFill();
-
-    var berries = ratio > 0.66 ? [-11, 0, 11] : (ratio > 0.33 ? [-8, 8] : [0]);
-    for (var i = 0; i < berries.length; i++) {
-      g.beginFill(0xe53935);
-      g.drawCircle(berries[i], -16, 6);
-      g.endFill();
-      g.beginFill(0x43a047);
-      g.drawEllipse(berries[i], -21, 3.5, 1.8);
-      g.endFill();
-    }
-
-    if (ratio < 0.75) {
-      g.beginFill(0xfffdf9);
-      g.drawCircle(18, 2, 8);
-      g.endFill();
-    }
-    if (ratio < 0.45) {
-      g.beginFill(0xfffdf9);
-      g.drawCircle(-17, 4, 9);
-      g.endFill();
-    }
-  }
-
-  function syncMap(map, items, container, createFn, updateFn) {
-    var alive = new Set();
-    for (var i = 0; i < items.length; i++) {
-      var item = items[i];
-      alive.add(item.id);
-      var view = map.get(item.id);
-      if (!view) {
-        view = createFn(item);
-        map.set(item.id, view);
-        container.addChild(view.root);
-      }
-      updateFn(view, item);
-    }
-    map.forEach(function (view, id) {
-      if (!alive.has(id)) {
-        container.removeChild(view.root);
-        view.root.destroy({ children: true });
-        map.delete(id);
-      }
-    });
-  }
-
-  function createSimpleView() {
-    var root = new PIXI.Container();
-    var g = new PIXI.Graphics();
-    root.addChild(g);
-    return { root: root, g: g };
-  }
-
-  function createSpriteEntityView(withLabel) {
-    var root = new PIXI.Container();
-    var body = new PIXI.Container();
-    var g = new PIXI.Graphics();
-    var sprite = new PIXI.Sprite();
-    sprite.anchor.set(0.5);
-    sprite.visible = false;
-    body.addChild(g, sprite);
-
-    var ui = new PIXI.Graphics();
-    root.addChild(body, ui);
-
-    var label = null;
-    if (withLabel) {
-      label = new PIXI.Text("", new PIXI.TextStyle({
-        fontSize: 11,
-        fontWeight: "900",
-        fill: 0xffffff,
-        stroke: 0x000000,
-        strokeThickness: 3
-      }));
-      label.anchor.set(0.5);
-      root.addChild(label);
-    }
-    return { root: root, body: body, g: g, sprite: sprite, ui: ui, label: label };
-  }
-
-  function drawPoop(view, p, now) {
-    var g = view.g;
-    g.clear();
-    view.root.x = p.x;
-    view.root.y = p.y;
-    var ready = p.dryTimer <= 0;
-
-    if (p.poison) {
-      var pulse = 1 + Math.sin(now * 9 + p.id) * 0.16;
-      g.lineStyle(2, 0xe040fb, ready ? 0.9 : 0.45);
-      g.drawCircle(0, 0, 9.5 * pulse);
-      g.lineStyle(0);
-      g.beginFill(0xaa00ff, ready ? 0.95 : 0.6);
-      g.drawCircle(-2, 1, 3.8);
-      g.drawCircle(3, 0, 3.5);
-      g.drawCircle(0, -3, 3.2);
-      g.endFill();
-    } else {
-      g.lineStyle(1.8, 0xffffff, ready ? 0.9 : 0.5);
-      g.beginFill(0x3e2212, ready ? 0.95 : 0.65);
-      g.drawEllipse(0, 1, 5.5, 4);
-      g.endFill();
-      if (ready) {
-        g.lineStyle(1.2, 0xfff3c4, 0.72);
-        var w = Math.sin(now * 6 + p.id) * 1.5;
-        g.moveTo(-3, -4);
-        g.lineTo(-3 + w, -9);
-        g.moveTo(3, -4);
-        g.lineTo(3 - w, -9);
-      }
-    }
-  }
-
-  function drawTrap(view, tr, now, oldestTrapId) {
-    var g = view.g;
-    var ui = view.ui;
-    g.clear();
-    ui.clear();
-    view.root.x = tr.x;
-    view.root.y = tr.y;
-    view.label.text = "";
-
-    if (tr.type === "sticky") {
-      var maxC = C.UNITS.sticky.maxCatch;
-      if (!applySpriteTexture(view.sprite, "sticky", 46, 36)) {
-        g.beginFill(0x000000, 0.25);
-        g.drawRoundedRect(-20, -14, 42, 32, 5);
-        g.endFill();
-        g.lineStyle(2, tr.usedCount >= maxC ? 0xef5350 : 0xf9a825);
-        g.beginFill(0xfff176);
-        g.drawRoundedRect(-21, -15, 42, 30, 5);
-        g.endFill();
-        g.beginFill(0x5d4037, 0.65);
-        g.drawRect(-16, -9, 32, 18);
-        g.endFill();
-      }
-      for (var i = 0; i < maxC; i++) {
-        ui.beginFill(i < tr.usedCount ? 0x2e1508 : 0xffecb3);
-        ui.drawCircle(-10 + i * 10, 0, 3.2);
-        ui.endFill();
-      }
-      view.label.y = 22;
-      view.label.style.fill = tr.usedCount >= maxC ? 0xff8a80 : 0xffffff;
-      view.label.text = tr.usedCount + "/" + maxC;
-    } else if (tr.type === "poison") {
-      if (!applySpriteTexture(view.sprite, "poison", 34, 34)) {
-        g.lineStyle(2, 0xd500f9);
-        g.beginFill(0x2a1033);
-        g.drawCircle(0, 0, 14);
-        g.endFill();
-        g.lineStyle(0);
-        g.beginFill(0xe040fb, 0.9);
-        g.drawCircle(0, 0, 7 + Math.sin(now * 5 + tr.id) * 1.2);
-        g.endFill();
-      }
-      view.label.y = 20;
-      view.label.style.fill = 0xf3e5f5;
-      view.label.text = "毒" + tr.charges;
-    } else if (tr.type === "mousetrap") {
-      var isOldest = (tr.id === oldestTrapId);
-      if (!applySpriteTexture(view.sprite, "mousetrap", 40, 30)) {
-        g.beginFill(0x000000, 0.25);
-        g.drawRoundedRect(-17, -11, 36, 26, 4);
-        g.endFill();
-        g.lineStyle(2, isOldest ? 0xff5252 : 0x6d4c41);
-        g.beginFill(0xd7b382);
-        g.drawRoundedRect(-18, -12, 36, 24, 4);
-        g.endFill();
-        g.lineStyle(2.5, 0x607d8b);
-        g.moveTo(-12, 0);
-        g.lineTo(12, 0);
-        g.drawRect(-10, -8, 20, 16);
-        g.lineStyle(0);
-        g.beginFill(0xffd54f);
-        g.drawPolygon([-5, 5, 5, 5, 1, -5]);
-        g.endFill();
-      } else if (isOldest) {
-        ui.lineStyle(2, 0xff5252, 0.95);
-        ui.drawRoundedRect(-21, -16, 42, 32, 5);
-      }
-      if (isOldest) {
-        view.label.y = -21;
-        view.label.style.fill = 0xff8a80;
-        view.label.text = "最古";
-      }
-    }
-  }
-
-  function drawEgg(view, e, now) {
-    var g = view.g;
-    var ui = view.ui;
-    g.clear();
-    ui.clear();
-
-    var warn = e.timer <= C.EGG.warnSec;
-    var jx = warn ? Math.sin(now * 55 + e.id) * 2.5 : 0;
-    var jy = warn ? Math.cos(now * 48 + e.id) * 1.5 : 0;
-    view.root.x = e.x + jx;
-    view.root.y = e.y + jy;
-
-    var flash = warn && Math.sin(now * 22) > 0;
-    if (applySpriteTexture(view.sprite, "egg", 24, 20)) {
-      view.sprite.tint = e.paused > 0 ? 0x80deea : (flash ? 0xff5252 : 0xffffff);
-    } else {
-      g.lineStyle(2, e.paused > 0 ? 0x80deea : (flash ? 0xff1744 : 0x3e2723));
-      g.beginFill(flash ? 0xff5252 : (e.paused > 0 ? 0x4dd0e1 : 0x6d4226));
-      g.drawEllipse(0, 0, 9.5, 7);
-      g.endFill();
-      g.lineStyle(1, 0x2a1408, 0.7);
-      g.moveTo(-4, -5); g.lineTo(-4, 5);
-      g.moveTo(0, -6); g.lineTo(0, 6);
-      g.moveTo(4, -5); g.lineTo(4, 5);
-    }
-
-    var prog = 1 - Math.max(0, e.timer / C.EGG.hatchSec);
-    ui.beginFill(0x000000, 0.55);
-    ui.drawRect(-12, 11, 24, 3.5);
-    ui.endFill();
-    ui.beginFill(warn ? 0xff1744 : (e.paused > 0 ? 0x4dd0e1 : 0xffca28));
-    ui.drawRect(-12, 11, 24 * prog, 3.5);
-    ui.endFill();
-  }
-
-  function drawSpider(view, sp, now) {
-    var g = view.g;
-    var ui = view.ui;
-    g.clear();
-    ui.clear();
-    view.root.x = sp.x;
-    view.root.y = sp.y;
-    view.body.rotation = sp.angle || 0;
-
-    if (applySpriteTexture(view.sprite, "spider", 48, 48)) {
-      view.sprite.tint = sp.stunTimer > 0 ? 0x9e9e9e : 0xffffff;
-    } else {
-      // ローカル座標（右向き＝0rad）で描画し、body.rotationで回転
-      var swing = Math.sin(now * 15 + sp.id) * (sp.holdingId ? 0.14 : 0.28);
-      g.lineStyle(2.3, sp.stunTimer > 0 ? 0x9e9e9e : 0x3b2618);
-      for (var side = -1; side <= 1; side += 2) {
-        for (var j = 0; j < 4; j++) {
-          var a = side * (0.55 + j * 0.42) + swing * (j % 2 === 0 ? 1 : -1) * side;
-          g.moveTo(0, 0);
-          g.lineTo(Math.cos(a) * 14, Math.sin(a) * 14);
-          g.lineTo(Math.cos(a + side * 0.18) * 23, Math.sin(a + side * 0.18) * 23);
+        const cakeImg = getImg('cake');
+        if (cakeImg) {
+            const size = (CAKE.radius + 9) * 2;
+            ctx.save();
+            if (CAKE.hitFlash > 0) ctx.globalAlpha = 0.72;
+            ctx.drawImage(cakeImg, -size / 2, -size / 2, size, size);
+            ctx.restore();
+            ctx.restore();
+            return;
         }
-      }
-      g.lineStyle(1.4, 0x24150c);
-      g.beginFill(sp.stunTimer > 0 ? 0xbdbdbd : 0x6f4e37);
-      g.drawEllipse(-5, 0, 8.5, 7);
-      g.endFill();
-      g.beginFill(sp.stunTimer > 0 ? 0x9e9e9e : 0x4f3524);
-      g.drawCircle(4, 0, 6);
-      g.endFill();
-      g.lineStyle(2, 0xffffff, 0.9);
-      g.moveTo(2, -5);
-      g.lineTo(2, 5);
+
+        // 皿の落ち影
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.22)';
+        ctx.beginPath(); ctx.arc(3, 5, CAKE.radius + 7, 0, Math.PI * 2); ctx.fill();
+
+        // 大きめのお皿
+        ctx.fillStyle = CAKE.hitFlash > 0 ? '#ffcccc' : '#fffdf9';
+        ctx.strokeStyle = '#d2d4dc'; ctx.lineWidth = 3.5;
+        ctx.beginPath(); ctx.arc(0, 0, CAKE.radius + 6, 0, Math.PI * 2);
+        ctx.fill(); ctx.stroke();
+        ctx.strokeStyle = 'rgba(200, 180, 160, 0.45)'; ctx.lineWidth = 1.5;
+        ctx.beginPath(); ctx.arc(0, 0, CAKE.radius - 2, 0, Math.PI * 2); ctx.stroke();
+
+        // 大きめショートケーキ本体
+        ctx.fillStyle = '#fff5dc'; ctx.strokeStyle = '#d9b382'; ctx.lineWidth = 2.4;
+        ctx.beginPath();
+        ctx.moveTo(0, -33);
+        ctx.lineTo(31, 23);
+        ctx.lineTo(-31, 23);
+        ctx.closePath();
+        ctx.fill(); ctx.stroke();
+
+        // 間のイチゴジャム＆クリーム層
+        ctx.fillStyle = '#ff8fa3';
+        ctx.beginPath();
+        ctx.moveTo(-21, 9);
+        ctx.lineTo(21, 9);
+        ctx.lineTo(24, 15);
+        ctx.lineTo(-24, 15);
+        ctx.closePath();
+        ctx.fill();
+
+        // 上部の生クリームデコレーション
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath(); ctx.arc(0, 0, 14, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.arc(-14, 15, 7, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.arc(14, 15, 7, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.arc(0, 17, 7, 0, Math.PI * 2); ctx.fill();
+
+        // 主役の大きめイチゴ＋ヘタ
+        ctx.fillStyle = '#ff3b56';
+        ctx.strokeStyle = '#c81d38'; ctx.lineWidth = 1.5;
+        ctx.beginPath(); ctx.arc(0, 1, 10, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.55)';
+        ctx.beginPath(); ctx.arc(-3.5, -2.5, 2.5, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#2ed573';
+        ctx.beginPath(); ctx.ellipse(0, -8, 6.5, 3.2, 0, 0, Math.PI * 2); ctx.fill();
+
+        ctx.restore();
     }
 
-    if (sp.digestTimer > 0) {
-      var dr = sp.digestTimer / C.UNITS.spider.digestSec;
-      ui.lineStyle(3, 0xffca28, 0.95);
-      ui.arc(0, 0, 23, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * dr);
-    }
+    function drawPoop(ctx, p) {
+        ctx.save();
+        ctx.translate(p.x, p.y);
+        ctx.globalAlpha = p.dryTimer > 0 ? 0.55 : 1.0;
+        const t = performance.now() * 0.006;
 
-    if (sp.hp < sp.maxHp) {
-      ui.lineStyle(0);
-      ui.beginFill(0x000000, 0.6);
-      ui.drawRect(-14, -23, 28, 4);
-      ui.endFill();
-      ui.beginFill(sp.hp > 40 ? 0x76ff03 : 0xff5252);
-      ui.drawRect(-14, -23, 28 * Math.max(0, sp.hp / sp.maxHp), 4);
-      ui.endFill();
-    }
-  }
+        if (p.poison) {
+            ctx.fillStyle = 'rgba(217, 128, 250, 0.35)';
+            ctx.beginPath(); ctx.arc(0, 0, 10 + Math.sin(t * 2) * 1.5, 0, Math.PI * 2); ctx.fill();
+            ctx.strokeStyle = '#f368e0'; ctx.lineWidth = 1.6;
+            ctx.beginPath(); ctx.arc(0, 0, 5.5, 0, Math.PI * 2); ctx.stroke();
+            ctx.fillStyle = '#be2edd';
+            ctx.beginPath(); ctx.arc(0, 0, 4.8, 0, Math.PI * 2); ctx.fill();
+        } else {
+            ctx.fillStyle = '#4a2c18';
+            ctx.strokeStyle = 'rgba(255, 255, 255, 0.85)';
+            ctx.lineWidth = 2;
+            ctx.beginPath(); ctx.arc(0, 0, 5, 0, Math.PI * 2);
+            ctx.fill(); ctx.stroke();
 
-  function drawRoach(view, r, now) {
-    var g = view.g;
-    var ui = view.ui;
-    g.clear();
-    ui.clear();
-    view.root.x = r.x;
-    view.root.y = r.y;
-    view.body.rotation = r.angle;
-    view.label.text = "";
-
-    var scale = r.buffed ? C.BUFF.sizeMult : 1;
-    var rad = r.r * scale;
-
-    // 状態オーラ（回転させないui層）
-    if (r.buffed) {
-      var ap = 1 + Math.sin(now * 12 + r.id) * 0.14;
-      ui.lineStyle(2.5, 0xff1744, 0.85);
-      ui.drawCircle(0, 0, (rad + 6) * ap);
-    }
-    if (r.poisoned) {
-      ui.lineStyle(2.2, 0xe040fb, 0.9);
-      ui.drawCircle(0, 0, rad + 3);
-    }
-
-    var texKey = r.buffed ? "roach_buff" : ("roach_" + r.kind);
-    if (applySpriteTexture(view.sprite, texKey, rad * 2.8, rad * 2.4)) {
-      view.sprite.tint = r.freezeTimer > 0 ? 0x80deea : (r.poisoned ? 0xea80fc : 0xffffff);
-    } else {
-      // ローカル座標（右向き＝0rad）で描画 → body.rotationで二重回転なし
-      var bodyColor = 0x4b2b18;
-      var shellHighlight = 0x7d4c2c;
-      if (r.buffed) {
-        bodyColor = 0x2a0808;
-        shellHighlight = 0xb71c1c;
-      } else if (r.kind === "baby") {
-        bodyColor = 0x7a4828;
-        shellHighlight = 0xa96f44;
-      } else if (r.kind === "green") {
-        bodyColor = 0x2e7d32;
-        shellHighlight = 0x69f0ae;
-      } else if (r.kind === "domino") {
-        bodyColor = 0x1a1a1a;
-        shellHighlight = 0x424242;
-      } else if (r.kind === "armor") {
-        bodyColor = 0x32221a;
-        shellHighlight = 0x70513f;
-      }
-
-      var legSwing = r.freezeTimer > 0 ? 0 : Math.sin(now * (r.capturedBy ? 40 : 24) + r.id) * 0.25;
-      g.lineStyle(r.kind === "baby" ? 1.1 : 1.7, 0x251208);
-      for (var s = -1; s <= 1; s += 2) {
-        for (var l = 0; l < 3; l++) {
-          var la = s * (0.9 + l * 0.55) + legSwing * (l % 2 === 0 ? 1 : -1);
-          g.moveTo(0, 0);
-          g.lineTo(Math.cos(la) * rad * 1.45, Math.sin(la) * rad * 1.45);
+            if (p.dryTimer <= 0) {
+                ctx.strokeStyle = 'rgba(255, 255, 255, 0.72)';
+                ctx.lineWidth = 1.3;
+                for (const ox of [-3, 3]) {
+                    ctx.beginPath();
+                    ctx.moveTo(ox, -6);
+                    ctx.quadraticCurveTo(ox + Math.sin(t + ox) * 2.5, -10, ox, -14);
+                    ctx.stroke();
+                }
+            }
         }
-      }
-
-      var antW = Math.sin(now * 16 + r.id) * 0.16;
-      g.lineStyle(1.1, r.buffed ? 0xff5252 : 0x2f180b);
-      for (var as = -1; as <= 1; as += 2) {
-        var aa = as * (0.35 + antW);
-        g.moveTo(rad * 0.7, 0);
-        g.lineTo(Math.cos(aa) * rad * 2.0, Math.sin(aa) * rad * 2.0);
-      }
-
-      g.lineStyle(r.kind === "armor" ? 2.5 : 1.2, r.buffed ? 0xff5252 : 0x1b0e06);
-      g.beginFill(bodyColor);
-      g.drawEllipse(0, 0, rad * 1.15, rad * 0.75);
-      g.endFill();
-
-      g.lineStyle(0);
-      g.beginFill(shellHighlight, 0.85);
-      g.drawEllipse(-rad * 0.1, -rad * 0.15, rad * 0.65, rad * 0.3);
-      g.endFill();
-
-      if (r.kind === "domino") {
-        g.beginFill(0xfff59d);
-        g.drawCircle(-4, -3, 2.2);
-        g.drawCircle(3, -2, 2.1);
-        g.drawCircle(-1, 3, 2.0);
-        g.drawCircle(5, 2, 1.8);
-        g.endFill();
-      }
-      if (r.buffed) {
-        g.beginFill(0xffeb3b);
-        g.drawCircle(rad * 0.85, -3, 2);
-        g.drawCircle(rad * 0.85, 3, 2);
-        g.endFill();
-      }
+        ctx.restore();
     }
 
-    if (r.freezeTimer > 0) {
-      ui.lineStyle(1.8, 0xe0f7fa);
-      ui.beginFill(0x4dd0e1, 0.48);
-      ui.drawRoundedRect(-rad * 1.25, -rad * 1.0, rad * 2.5, rad * 2.0, 4);
-      ui.endFill();
+    function drawEgg(ctx, egg) {
+        ctx.save();
+        let ox = 0, oy = 0;
+        const danger = egg.timer <= 3.0;
+        if (danger) {
+            ox = (Math.random() - 0.5) * 4;
+            oy = (Math.random() - 0.5) * 4;
+        }
+        ctx.translate(egg.x + ox, egg.y + oy);
+
+        const blink = danger && Math.floor(performance.now() / 130) % 2 === 0;
+        const eggImg = getImg('egg');
+        if (eggImg) {
+            ctx.drawImage(eggImg, -14, -10, 28, 20);
+            if (blink) {
+                ctx.fillStyle = 'rgba(255, 71, 87, 0.45)';
+                ctx.beginPath(); ctx.arc(0, 0, 12, 0, Math.PI * 2); ctx.fill();
+            }
+        } else {
+            ctx.fillStyle = egg.hitFlash > 0 ? '#fff' : (blink ? '#ff4757' : '#8e441e');
+            ctx.strokeStyle = '#3d1c0a'; ctx.lineWidth = 2;
+            ctx.beginPath(); ctx.roundRect(-11, -7, 22, 14, 6);
+            ctx.fill(); ctx.stroke();
+        }
+
+        const prog = 1 - Math.max(0, egg.timer / CONFIG.EGG_HATCH_TIME);
+        ctx.strokeStyle = 'rgba(0,0,0,0.45)'; ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.arc(0, 0, 16, 0, Math.PI * 2); ctx.stroke();
+        ctx.strokeStyle = danger ? '#ff4757' : '#ffa502';
+        ctx.beginPath(); ctx.arc(0, 0, 16, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * prog); ctx.stroke();
+        ctx.restore();
     }
 
-    view.label.y = -rad - 10;
-    if (r.detourState === "pause") {
-      view.label.style.fill = 0xffee58;
-      view.label.text = "?";
-    } else if (r.fleeTimer > 0) {
-      view.label.style.fill = 0xff8a80;
-      view.label.text = "!";
-    }
-  }
-
-  function drawRat(view, rat, now) {
-    var g = view.g;
-    g.clear();
-    view.root.x = rat.x;
-    view.root.y = rat.y;
-    view.body.rotation = rat.angle;
-
-    var isDobu = rat.kind === "dobu";
-    var texKey = isDobu ? "dobu" : "mouse";
-    if (applySpriteTexture(view.sprite, texKey, isDobu ? 58 : 34, isDobu ? 42 : 24)) {
-      return;
-    }
-
-    var sc = isDobu ? 1.55 : 0.92;
-    g.lineStyle(isDobu ? 3.8 : 2.2, isDobu ? 0x616161 : 0xf48fb1);
-    var tw = Math.sin(now * 20 + rat.id) * 5;
-    g.moveTo(-12 * sc, 0);
-    g.quadraticCurveTo(-20 * sc, tw, -27 * sc, -tw * 0.6);
-
-    g.lineStyle(1.4, isDobu ? 0x212121 : 0x795548);
-    g.beginFill(isDobu ? 0x424242 : 0xd7ccc8);
-    g.drawEllipse(0, 0, 12 * sc, 7.5 * sc);
-    g.endFill();
-
-    g.beginFill(isDobu ? 0x37474f : 0xf8bbd0);
-    g.drawCircle(7 * sc, -6.5 * sc, 3.6 * sc);
-    g.drawCircle(7 * sc, 6.5 * sc, 3.6 * sc);
-    g.endFill();
-
-    g.lineStyle(0);
-    g.beginFill(isDobu ? 0xff1744 : 0x212121);
-    g.drawCircle(9.5 * sc, -2.5 * sc, 1.5 * sc);
-    g.drawCircle(9.5 * sc, 2.5 * sc, 1.5 * sc);
-    g.endFill();
-    g.beginFill(0xff8a80);
-    g.drawCircle(12.2 * sc, 0, 1.8 * sc);
-    g.endFill();
-  }
-
-  function addRingFx(x, y, maxR, color, dur) {
-    var g = new PIXI.Graphics();
-    layers.fx.addChild(g);
-    effects.push({ kind: "ring", g: g, x: x, y: y, maxR: maxR, color: color, t: 0, dur: dur || 0.25 });
-  }
-
-  function addBurstFx(x, y, color, count, speed) {
-    for (var i = 0; i < count; i++) {
-      var a = (Math.PI * 2 * i) / count + Math.random() * 0.4;
-      var v = (speed || 70) * (0.6 + Math.random() * 0.7);
-      var g = new PIXI.Graphics();
-      g.beginFill(color);
-      g.drawCircle(0, 0, 2.5 + Math.random() * 2.5);
-      g.endFill();
-      g.x = x;
-      g.y = y;
-      layers.fx.addChild(g);
-      effects.push({
-        kind: "dot",
-        g: g,
-        x: x,
-        y: y,
-        vx: Math.cos(a) * v,
-        vy: Math.sin(a) * v,
-        t: 0,
-        dur: 0.28 + Math.random() * 0.2
-      });
-    }
-  }
-
-  function addFloatText(x, y, str, color, size) {
-    var tx = new PIXI.Text(str, new PIXI.TextStyle({
-      fontSize: size || 13,
-      fontWeight: "900",
-      fill: color || 0xffffff,
-      stroke: 0x1b0e06,
-      strokeThickness: 3
-    }));
-    tx.anchor.set(0.5);
-    tx.x = x;
-    tx.y = y;
-    layers.fx.addChild(tx);
-    texts.push({ tx: tx, t: 0, dur: 0.72, vy: -34 });
-  }
-
-  function updateFx(dt) {
-    for (var i = effects.length - 1; i >= 0; i--) {
-      var fx = effects[i];
-      fx.t += dt;
-      var p = fx.t / fx.dur;
-      if (p >= 1) {
-        layers.fx.removeChild(fx.g);
-        fx.g.destroy();
-        effects.splice(i, 1);
-        continue;
-      }
-      if (fx.kind === "ring") {
-        fx.g.clear();
-        fx.g.lineStyle(3 * (1 - p), fx.color, 1 - p);
-        fx.g.drawCircle(fx.x, fx.y, fx.maxR * (0.25 + 0.75 * p));
-      } else {
-        fx.x += fx.vx * dt;
-        fx.y += fx.vy * dt;
-        fx.g.x = fx.x;
-        fx.g.y = fx.y;
-        fx.g.alpha = 1 - p;
-      }
+    function drawTrap(ctx, t, oldestMouseTrap) {
+        ctx.save();
+        ctx.translate(t.x, t.y);
+        if (t.type === 'sticky') {
+            const full = t.count >= t.max;
+            const img = getImg('sticky');
+            if (img) {
+                ctx.drawImage(img, -23, -17, 46, 34);
+            } else {
+                ctx.fillStyle = full ? '#ff7675' : '#ffeaa7';
+                ctx.strokeStyle = '#d63031'; ctx.lineWidth = 2.5;
+                ctx.beginPath(); ctx.roundRect(-21, -15, 42, 30, 6);
+                ctx.fill(); ctx.stroke();
+            }
+            ctx.fillStyle = full ? '#fff' : '#d63031';
+            ctx.strokeStyle = full ? '#b83227' : 'rgba(255,255,255,0.8)';
+            ctx.lineWidth = 2.5;
+            ctx.font = '900 10px sans-serif'; ctx.textAlign = 'center';
+            ctx.strokeText(full ? '満杯' : `${t.count}/${t.max}`, 0, 4);
+            ctx.fillText(full ? '満杯' : `${t.count}/${t.max}`, 0, 4);
+        } else if (t.type === 'poison') {
+            const img = getImg('poison');
+            if (img) {
+                ctx.drawImage(img, -18, -18, 36, 36);
+            } else {
+                ctx.fillStyle = '#2d3436'; ctx.strokeStyle = '#d980fa'; ctx.lineWidth = 2.5;
+                ctx.beginPath(); ctx.arc(0, 0, 16, 0, Math.PI * 2);
+                ctx.fill(); ctx.stroke();
+                ctx.fillStyle = '#d980fa';
+                ctx.font = '900 12px sans-serif'; ctx.textAlign = 'center';
+                ctx.fillText('☠', 0, 4);
+            }
+        } else if (t.type === 'mousetrap') {
+            const isOldest = (t === oldestMouseTrap);
+            const img = getImg('mousetrap');
+            if (img) {
+                ctx.drawImage(img, -21, -15, 42, 30);
+            } else {
+                ctx.fillStyle = '#d4a373'; ctx.strokeStyle = isOldest ? '#ff4757' : '#5c3d28'; ctx.lineWidth = isOldest ? 2.5 : 2;
+                ctx.beginPath(); ctx.roundRect(-19, -12, 38, 24, 4);
+                ctx.fill(); ctx.stroke();
+                ctx.strokeStyle = '#636e72'; ctx.lineWidth = 2.5;
+                ctx.strokeRect(-12, -8, 16, 16);
+                ctx.fillStyle = '#ffe066';
+                ctx.beginPath(); ctx.arc(9, 0, 5, 0, Math.PI * 2); ctx.fill();
+            }
+            if (isOldest) {
+                ctx.strokeStyle = '#ff4757'; ctx.lineWidth = 2;
+                ctx.setLineDash([4, 3]);
+                ctx.strokeRect(-22, -15, 44, 30);
+                ctx.setLineDash([]);
+                ctx.font = '900 10px sans-serif'; ctx.textAlign = 'center';
+                ctx.lineWidth = 3; ctx.strokeStyle = '#26140c';
+                ctx.strokeText('最古', 0, -18);
+                ctx.fillStyle = '#ff7675';
+                ctx.fillText('最古', 0, -18);
+            }
+        }
+        ctx.restore();
     }
 
-    for (var j = texts.length - 1; j >= 0; j--) {
-      var ft = texts[j];
-      ft.t += dt;
-      var tp = ft.t / ft.dur;
-      if (tp >= 1) {
-        layers.fx.removeChild(ft.tx);
-        ft.tx.destroy();
-        texts.splice(j, 1);
-        continue;
-      }
-      ft.tx.y += ft.vy * dt;
-      ft.tx.alpha = tp > 0.55 ? (1 - tp) / 0.45 : 1;
-    }
-  }
+    function drawSpider(ctx, sp) {
+        ctx.save();
+        ctx.translate(sp.x, sp.y);
+        ctx.rotate(sp.angle);
+        const img = getImg('spider');
+        if (img) {
+            if (sp.refugeTimer > 0) ctx.globalAlpha = 0.55;
+            ctx.drawImage(img, -26, -26, 52, 52);
+        } else {
+            const w = Math.sin(sp.legPhase) * 4;
+            const isRefuge = sp.refugeTimer > 0;
+            const legBase = sp.hitFlash > 0 ? '#ff7675' : (isRefuge ? '#b2bec3' : '#aeb6bf');
+            const legBand = sp.hitFlash > 0 ? '#c0392b' : (isRefuge ? '#7f8c8d' : '#2f3640');
 
-  function drawDobuWarnings(warnings, now) {
-    var g = warnGfx;
-    g.clear();
-    if (!warnings || warnings.length === 0) return;
+            ctx.lineCap = 'round';
+            [-2.25, -1.55, -0.92, -0.42, 0.42, 0.92, 1.55, 2.25].forEach((a, idx) => {
+                const lw = (idx % 2 === 0 ? w : -w) * 0.04;
+                const mx = Math.cos(a + lw) * 13;
+                const my = Math.sin(a + lw) * 13;
+                const ex = Math.cos(a + lw * 1.4) * 23;
+                const ey = Math.sin(a + lw * 1.4) * 23;
 
-    for (var i = 0; i < warnings.length; i++) {
-      var w = warnings[i];
-      if (Math.sin(now * 24) <= -0.2) continue;
-      g.lineStyle(3, 0xff1744, 0.9);
-      var dx = w.tx - w.sx;
-      var dy = w.ty - w.sy;
-      var len = Math.hypot(dx, dy);
-      var steps = Math.max(4, Math.floor(len / 18));
-      for (var s = 0; s < steps; s += 2) {
-        var t1 = s / steps;
-        var t2 = Math.min(1, (s + 1) / steps);
-        g.moveTo(w.sx + dx * t1, w.sy + dy * t1);
-        g.lineTo(w.sx + dx * t2, w.sy + dy * t2);
-      }
-      g.drawCircle(w.tx, w.ty, 24);
-      g.beginFill(0xff1744, 0.9);
-      g.drawCircle(w.sx, w.sy, 10);
-      g.endFill();
-    }
-  }
+                ctx.strokeStyle = legBase;
+                ctx.lineWidth = 2.6;
+                ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(mx, my); ctx.lineTo(ex, ey); ctx.stroke();
 
-  function drawPreview(pointer, tool, canPlace) {
-    var g = previewGfx;
-    g.clear();
-    if (!pointer || !pointer.active) return;
+                ctx.strokeStyle = legBand;
+                ctx.lineWidth = 2.4;
+                ctx.beginPath();
+                ctx.moveTo(mx * 0.55, my * 0.55); ctx.lineTo(mx * 0.85, my * 0.85);
+                ctx.moveTo(mx + (ex - mx) * 0.45, my + (ey - my) * 0.45);
+                ctx.lineTo(mx + (ex - mx) * 0.78, my + (ey - my) * 0.78);
+                ctx.stroke();
+            });
 
-    if (tool === "newspaper" || tool === "spray" || tool === "freeze") {
-      var r = C.WEAPONS[tool].radius;
-      var col = tool === "freeze" ? 0x4dd0e1 : (tool === "spray" ? 0xfff176 : 0xffffff);
-      g.lineStyle(2, col, 0.65);
-      g.drawCircle(pointer.x, pointer.y, r);
-    } else if (C.UNITS[tool]) {
-      var ur = C.UNITS[tool].radius;
-      var okCol = canPlace ? 0x76ff03 : 0xff1744;
-      g.lineStyle(2, okCol, 0.85);
-      g.beginFill(okCol, 0.22);
-      g.drawCircle(pointer.x, pointer.y, ur);
-      g.endFill();
-      if (tool === "spider") {
-        g.lineStyle(1.5, 0xfff59d, 0.45);
-        g.drawCircle(pointer.x, pointer.y, C.UNITS.spider.aggroR);
-      }
-    }
-  }
+            ctx.fillStyle = sp.hitFlash > 0 ? '#ffcccc' : (isRefuge ? '#b2bec3' : '#95a0a8');
+            ctx.strokeStyle = '#2f3640';
+            ctx.lineWidth = 1.6;
+            ctx.beginPath(); ctx.ellipse(-7, 0, 9.5, 7, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
 
-  function drawSmoke(timer) {
-    var g = smokeGfx;
-    g.clear();
-    if (timer <= 0) return;
-    var a = Math.min(0.72, (timer / C.WEAPONS.smoke.visualSec) * 0.9);
-    g.beginFill(0xebeef0, a);
-    g.drawRect(0, 0, C.W, C.H);
-    g.endFill();
-    for (var i = 0; i < 8; i++) {
-      g.beginFill(0xffffff, a * 0.7);
-      var rx = ((i * 71 + timer * 60) % (C.W + 60)) - 30;
-      var ry = ((i * 97 + timer * 40) % (C.H + 60)) - 30;
-      g.drawCircle(rx, ry, 55 + (i % 3) * 18);
-      g.endFill();
-    }
-  }
+            ctx.strokeStyle = '#ffffff';
+            ctx.lineWidth = 1.8;
+            ctx.lineJoin = 'round';
+            [-9.5, -5.5].forEach(ox => {
+                ctx.beginPath();
+                ctx.moveTo(ox - 2.5, -3.5);
+                ctx.lineTo(ox + 1.5, 0);
+                ctx.lineTo(ox - 2.5, 3.5);
+                ctx.stroke();
+            });
 
-  function drawGameoverGiant(progress) {
-    var g = giantGfx;
-    g.clear();
-    if (progress <= 0) {
-      giantSprite.visible = false;
-      return;
-    }
-    var p = Math.min(1, progress / 0.55);
-    var ease = p * p;
-    var sc = 0.25 + ease * 4.2;
-    var cx = C.W / 2;
-    var cy = -40 + ease * (C.H * 0.52 + 40);
-    giantContainer.x = cx;
-    giantContainer.y = cy;
+            ctx.fillStyle = sp.hitFlash > 0 ? '#ffcccc' : '#747d8c';
+            ctx.beginPath(); ctx.arc(5, 0, 6.5, 0, Math.PI * 2); ctx.fill();
+            ctx.strokeStyle = '#f5f6fa';
+            ctx.lineWidth = 1.8;
+            ctx.beginPath(); ctx.moveTo(10.5, -3.2); ctx.lineTo(10.5, 3.2); ctx.stroke();
 
-    if (applySpriteTexture(giantSprite, "giant_roach", 76 * sc, 76 * sc)) {
-      return;
+            ctx.fillStyle = sp.hitFlash > 0 ? '#ff7675' : '#4a6b35';
+            ctx.strokeStyle = '#1e2f14';
+            ctx.lineWidth = 1.5;
+            ctx.beginPath(); ctx.ellipse(4.5, 0, 6.2, 7.2, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+            ctx.fillStyle = '#334d23';
+            ctx.beginPath(); ctx.ellipse(8.8, 0, 2.5, 5.2, 0, -Math.PI / 2, Math.PI / 2); ctx.fill();
+            ctx.fillStyle = '#ffe066';
+            ctx.beginPath(); ctx.arc(4.2, 0, 1.8, 0, Math.PI * 2); ctx.fill();
+        }
+        ctx.restore();
+
+        if (sp.digestTimer > 0) {
+            const p = sp.digestTimer / 2.2;
+            ctx.strokeStyle = '#ffe066'; ctx.lineWidth = 3;
+            ctx.beginPath(); ctx.arc(sp.x, sp.y, 26, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * p); ctx.stroke();
+        }
+        if (sp.hp < sp.maxHp) {
+            ctx.fillStyle = 'rgba(0,0,0,0.6)'; ctx.fillRect(sp.x - 16, sp.y - 25, 32, 4);
+            ctx.fillStyle = '#2ed573'; ctx.fillRect(sp.x - 16, sp.y - 25, 32 * (sp.hp / sp.maxHp), 4);
+        }
     }
 
-    g.beginFill(0x211108, 0.95);
-    g.drawEllipse(0, 0, 26 * sc, 36 * sc);
-    g.endFill();
-    g.beginFill(0x5c341a, 0.85);
-    g.drawEllipse(-28 * sc, 2 * sc, 24 * sc, 10 * sc);
-    g.drawEllipse(28 * sc, 2 * sc, 24 * sc, 10 * sc);
-    g.endFill();
-    g.lineStyle(2.5 * Math.min(sc, 2.5), 0x1a0b04);
-    g.moveTo(-8 * sc, -30 * sc); g.lineTo(-26 * sc, -52 * sc);
-    g.moveTo(8 * sc, -30 * sc); g.lineTo(26 * sc, -52 * sc);
-  }
+    function drawSmallMouse(ctx, m) {
+        ctx.save();
+        ctx.translate(m.x, m.y);
+        ctx.rotate(m.angle);
+        const img = getImg('mouse_small');
+        if (img) {
+            ctx.drawImage(img, -20, -14, 40, 28);
+            ctx.restore();
+            return;
+        }
+        const wag = Math.sin(m.legPhase * 0.7) * 5;
+        ctx.strokeStyle = '#ff9ff3'; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.moveTo(-12, 0); ctx.quadraticCurveTo(-20, wag, -28, -wag * 0.5); ctx.stroke();
 
-  function render(state, dt, now) {
-    drawCake(state.cakeHp, C.CAKE.maxHp, state.cakeHurtTimer);
-
-    var mCount = 0;
-    var firstM = null;
-    for (var k = 0; k < state.traps.length; k++) {
-      if (state.traps[k].type === "mousetrap") {
-        if (!firstM) firstM = state.traps[k].id;
-        mCount++;
-      }
+        ctx.fillStyle = '#f1e7dc'; ctx.strokeStyle = '#6d5c4e'; ctx.lineWidth = 1.6;
+        ctx.beginPath(); ctx.ellipse(0, 0, 12, 8, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#ff9ff3';
+        ctx.beginPath(); ctx.arc(4, -7, 4, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.arc(4, 7, 4, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#111';
+        ctx.beginPath(); ctx.arc(8, -2.8, 1.5, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.arc(8, 2.8, 1.5, 0, Math.PI * 2); ctx.fill();
+        ctx.restore();
     }
-    var oldestTrapId = mCount >= C.MAX_MOUSETRAPS ? firstM : null;
 
-    syncMap(maps.poops, state.poops, layers.poop, createSimpleView, function (v, p) { drawPoop(v, p, now); });
-    syncMap(maps.traps, state.traps, layers.trap, function () { return createSpriteEntityView(true); }, function (v, tr) { drawTrap(v, tr, now, oldestTrapId); });
-    syncMap(maps.eggs, state.eggs, layers.egg, function () { return createSpriteEntityView(false); }, function (v, e) { drawEgg(v, e, now); });
-    syncMap(maps.spiders, state.spiders, layers.entity, function () { return createSpriteEntityView(false); }, function (v, sp) { drawSpider(v, sp, now); });
-    syncMap(maps.roaches, state.roaches, layers.entity, function () { return createSpriteEntityView(true); }, function (v, r) { drawRoach(v, r, now); });
-    syncMap(maps.rats, state.rats, layers.entity, function () { return createSpriteEntityView(false); }, function (v, rat) { drawRat(v, rat, now); });
+    function drawBigMouse(ctx, m) {
+        if (m.phase === 'TELEGRAPH') {
+            ctx.save();
+            ctx.strokeStyle = 'rgba(255, 71, 87, 0.85)';
+            ctx.lineWidth = 2.5;
+            ctx.setLineDash([7, 5]);
+            ctx.beginPath(); ctx.moveTo(m.x, m.y); ctx.lineTo(m.targetX, m.targetY); ctx.stroke();
+            ctx.restore();
 
-    drawDobuWarnings(state.dobuWarnings, now);
-    drawPreview(state.pointer, state.tool, state.canPlace);
-    drawSmoke(state.smokeTimer);
-    drawGameoverGiant(state.gameoverTimer);
-    updateFx(dt);
-  }
+            const blink = Math.floor(performance.now() / 140) % 2 === 0;
+            ctx.save();
+            ctx.translate(m.x, m.y);
+            ctx.fillStyle = blink ? '#ff4757' : '#fff';
+            ctx.strokeStyle = '#2c1b10'; ctx.lineWidth = 3;
+            ctx.beginPath(); ctx.arc(0, 0, 17, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+            ctx.fillStyle = blink ? '#fff' : '#ff4757';
+            ctx.font = '900 22px sans-serif'; ctx.textAlign = 'center';
+            ctx.fillText('!', 0, 8);
+            ctx.restore();
+            return;
+        }
 
-  function clearFx() {
-    for (var i = 0; i < effects.length; i++) {
-      layers.fx.removeChild(effects[i].g);
-      effects[i].g.destroy();
+        ctx.save();
+        ctx.translate(m.x, m.y);
+        ctx.rotate(m.angle);
+        const img = getImg('mouse_big');
+        if (img) {
+            ctx.drawImage(img, -34, -22, 68, 44);
+            ctx.restore();
+            return;
+        }
+        const wag = Math.sin(m.legPhase * 0.8) * 8;
+        ctx.strokeStyle = '#b38888'; ctx.lineWidth = 4;
+        ctx.beginPath(); ctx.moveTo(-20, 0); ctx.quadraticCurveTo(-34, wag, -46, -wag * 0.6); ctx.stroke();
+
+        ctx.fillStyle = '#4f4846'; ctx.strokeStyle = '#1e1b1a'; ctx.lineWidth = 2.2;
+        ctx.beginPath(); ctx.ellipse(0, 0, 22, 13, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#3d3735';
+        ctx.beginPath(); ctx.arc(8, -11, 6, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        ctx.beginPath(); ctx.arc(8, 11, 6, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#ffa502';
+        ctx.beginPath(); ctx.arc(14, -4.5, 2.5, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.arc(14, 4.5, 2.5, 0, Math.PI * 2); ctx.fill();
+        ctx.restore();
     }
-    effects = [];
-    for (var j = 0; j < texts.length; j++) {
-      layers.fx.removeChild(texts[j].tx);
-      texts[j].tx.destroy();
+
+    function drawCockroach(ctx, x, y, angle, scale, color1, color2, legPhase, opts = {}) {
+        const jumpZ = opts.jumpZ || 0;
+        const liftScale = jumpZ > 0 ? scale * (1 + jumpZ / 78) : scale;
+
+        // ジャンプ中は足元に分離した影を落として高さを表現
+        if (jumpZ > 0) {
+            ctx.save();
+            ctx.translate(x, y + 3);
+            ctx.fillStyle = `rgba(0, 0, 0, ${Math.max(0.14, 0.36 - jumpZ * 0.004)})`;
+            const sr = Math.max(0.55, 1 - jumpZ / 95) * scale;
+            ctx.beginPath();
+            ctx.ellipse(0, 0, 15 * sr, 9 * sr, 0, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.restore();
+        }
+
+        ctx.save();
+        ctx.translate(x, y - jumpZ);
+        ctx.rotate(angle);
+        ctx.scale(liftScale, liftScale);
+
+        if (opts.buffed) {
+            const pulse = 1 + Math.sin(performance.now() * 0.012) * 0.14;
+            ctx.fillStyle = 'rgba(255, 50, 50, 0.36)';
+            ctx.beginPath(); ctx.ellipse(0, 0, 22 * pulse, 15 * pulse, 0, 0, Math.PI * 2); ctx.fill();
+        }
+        if (opts.poisoned) {
+            ctx.fillStyle = 'rgba(217, 128, 250, 0.32)';
+            ctx.beginPath(); ctx.ellipse(0, 0, 20, 14, 0, 0, Math.PI * 2); ctx.fill();
+        }
+
+        const texKey = opts.giant ? 'giant_roach' : (opts.buffed ? 'roach_buff' : ('roach_' + (opts.type || 'normal')));
+        const img = getImg(texKey);
+        if (img) {
+            ctx.drawImage(img, -24, -18, 48, 36);
+        } else {
+            const lw = Math.sin(legPhase) * 4;
+            const aw = Math.sin(performance.now() * 0.025) * 3.5;
+
+            ctx.strokeStyle = '#24120a'; ctx.lineWidth = 2;
+            [-7, 0, 7].forEach((lx, i) => {
+                const o = i % 2 === 0 ? lw : -lw;
+                ctx.beginPath(); ctx.moveTo(lx, -5); ctx.lineTo(lx + o, -15); ctx.stroke();
+                ctx.beginPath(); ctx.moveTo(lx, 5); ctx.lineTo(lx - o, 15); ctx.stroke();
+            });
+
+            if (opts.wings || jumpZ > 4) {
+                const flap = Math.sin(performance.now() * 0.065) * 0.24;
+                ctx.fillStyle = 'rgba(95, 50, 28, 0.84)';
+                ctx.save(); ctx.rotate(-0.65 + flap);
+                ctx.beginPath(); ctx.ellipse(-6, -13, 22, 8, 0, 0, Math.PI * 2); ctx.fill(); ctx.restore();
+                ctx.save(); ctx.rotate(0.65 - flap);
+                ctx.beginPath(); ctx.ellipse(-6, 13, 22, 8, 0, 0, Math.PI * 2); ctx.fill(); ctx.restore();
+            }
+
+            const g = ctx.createLinearGradient(-15, -8, 15, 8);
+            if (opts.hit) { g.addColorStop(0, '#ffcccc'); g.addColorStop(1, '#ff7675'); }
+            else if (opts.buffed) { g.addColorStop(0, '#9b1c1c'); g.addColorStop(1, '#3b0707'); }
+            else if (opts.poisoned) { g.addColorStop(0, '#be2edd'); g.addColorStop(1, '#481354'); }
+            else { g.addColorStop(0, color1); g.addColorStop(1, color2); }
+
+            ctx.fillStyle = g;
+            ctx.beginPath(); ctx.ellipse(0, 0, 15, 9, 0, 0, Math.PI * 2); ctx.fill();
+
+            if (opts.domino) {
+                ctx.fillStyle = '#fff';
+                ctx.beginPath(); ctx.arc(-5, -3, 2.2, 0, Math.PI * 2); ctx.fill();
+                ctx.beginPath(); ctx.arc(2, 3, 2.2, 0, Math.PI * 2); ctx.fill();
+                ctx.beginPath(); ctx.arc(4, -3, 1.8, 0, Math.PI * 2); ctx.fill();
+            } else {
+                ctx.fillStyle = opts.armor ? 'rgba(255,255,255,0.58)' : 'rgba(255,255,255,0.28)';
+                ctx.beginPath(); ctx.ellipse(1, -3, 8, 2.5, -0.1, 0, Math.PI * 2); ctx.fill();
+            }
+
+            ctx.fillStyle = opts.buffed ? '#3b0707' : color2;
+            ctx.beginPath(); ctx.arc(14, 0, 5, 0, Math.PI * 2); ctx.fill();
+
+            if (opts.buffed) {
+                ctx.fillStyle = '#ff3838';
+                ctx.beginPath(); ctx.arc(16, -2.5, 1.8, 0, Math.PI * 2); ctx.fill();
+                ctx.beginPath(); ctx.arc(16, 2.5, 1.8, 0, Math.PI * 2); ctx.fill();
+            }
+
+            ctx.strokeStyle = color2; ctx.lineWidth = 1.5;
+            ctx.beginPath(); ctx.moveTo(16, -2); ctx.quadraticCurveTo(25, -9 + aw, 32, -12 + aw); ctx.stroke();
+            ctx.beginPath(); ctx.moveTo(16, 2); ctx.quadraticCurveTo(25, 9 - aw, 32, 12 - aw); ctx.stroke();
+        }
+
+        if (opts.frozen) {
+            ctx.fillStyle = 'rgba(130, 225, 255, 0.58)';
+            ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2;
+            ctx.beginPath(); ctx.roundRect(-18, -13, 36, 26, 6); ctx.fill(); ctx.stroke();
+        }
+        ctx.restore();
     }
-    texts = [];
-  }
 
-  function shakeStage(power) {
-    if (!app) return;
-    app.stage.x = (Math.random() - 0.5) * power;
-    app.stage.y = (Math.random() - 0.5) * power;
-  }
+    // 天井から飛来するゴキブリの予告影＆降下演出
+    function drawAirDrop(ctx, d) {
+        const p = Math.min(1, Math.max(0, 1 - d.timer / d.duration)); // 0=天井 -> 1=着地
+        const blink = Math.floor(performance.now() / 110) % 2 === 0;
 
-  function resetStagePos() {
-    if (!app) return;
-    app.stage.x = 0;
-    app.stage.y = 0;
-  }
+        // 1. 着地地点の赤い警告リング＋縮まりながら濃くなる影
+        ctx.save();
+        ctx.translate(d.x, d.y);
+        const shadowR = 30 - p * 16;
+        ctx.fillStyle = `rgba(0, 0, 0, ${0.12 + p * 0.4})`;
+        ctx.beginPath(); ctx.ellipse(0, 0, shadowR, shadowR * 0.65, 0, 0, Math.PI * 2); ctx.fill();
 
-  global.GameGraphics = {
-    init: init,
-    render: render,
-    addRingFx: addRingFx,
-    addBurstFx: addBurstFx,
-    addFloatText: addFloatText,
-    clearFx: clearFx,
-    shakeStage: shakeStage,
-    resetStagePos: resetStagePos
-  };
-})(window);
+        ctx.strokeStyle = blink ? 'rgba(255, 71, 87, 0.95)' : 'rgba(255, 224, 102, 0.85)';
+        ctx.lineWidth = 2.5;
+        ctx.setLineDash([5, 4]);
+        ctx.beginPath(); ctx.arc(0, 0, 26 - p * 8, 0, Math.PI * 2); ctx.stroke();
+        ctx.setLineDash([]);
+
+        if (p < 0.72) {
+            ctx.font = '900 13px sans-serif'; ctx.textAlign = 'center';
+            ctx.lineWidth = 3; ctx.strokeStyle = '#26140c';
+            ctx.strokeText('▼飛来!', 0, -24);
+            ctx.fillStyle = '#ff6b6b';
+            ctx.fillText('▼飛来!', 0, -24);
+        }
+        ctx.restore();
+
+        // 2. 天井から羽を広げて舞い降りてくる本体（序盤は大きく手前から奥へ）
+        const remain = 1 - p;
+        const flyX = d.x + Math.sin(p * 14) * 16 * remain;
+        const flyY = d.y - remain * remain * 210;
+        const flyScale = 1.0 + remain * 1.95;
+        const t = CONFIG.ENEMY_TYPES.normal;
+
+        ctx.save();
+        ctx.globalAlpha = Math.min(1, p * 2.2 + 0.15);
+        drawCockroach(ctx, flyX, flyY, d.angle, flyScale, t.color1, t.color2, performance.now() * 0.055, {
+            type: 'normal',
+            wings: true
+        });
+        ctx.restore();
+    }
+
+    function drawDizzy(ctx, W, H) {
+        const t = performance.now() * 0.008;
+        ctx.save();
+        ctx.fillStyle = 'rgba(35, 12, 48, 0.38)';
+        ctx.fillRect(0, 0, W, H);
+        [{ x: W * 0.3, y: H * 0.45, d: 1 }, { x: W * 0.7, y: H * 0.45, d: -1 }].forEach(eye => {
+            ctx.save();
+            ctx.translate(eye.x, eye.y);
+            ctx.rotate(t * eye.d * 2.2);
+            ctx.strokeStyle = '#ffeaa7'; ctx.lineWidth = 5.5; ctx.lineCap = 'round';
+            ctx.beginPath();
+            for (let a = 0; a < Math.PI * 6; a += 0.18) {
+                const r = a * 3.2;
+                if (a === 0) ctx.moveTo(Math.cos(a) * r, Math.sin(a) * r);
+                else ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+            }
+            ctx.stroke();
+            ctx.restore();
+        });
+        ctx.fillStyle = '#ffeaa7'; ctx.font = '900 26px sans-serif'; ctx.textAlign = 'center';
+        for (let i = 0; i < 4; i++) {
+            const ang = t * 1.6 + (Math.PI * 2 * i) / 4;
+            ctx.fillText('★', W * 0.5 + Math.cos(ang) * 90, H * 0.28 + Math.sin(ang) * 24);
+        }
+        ctx.restore();
+    }
+
+    function draw(ctx, S) {
+        const { W, H, CAKE, mode, goTimer, shakeTime, shakeMag } = S;
+        ctx.save();
+
+        if (mode === 'GO_DIZZY') {
+            const wob = Math.sin(goTimer * 9) * 0.11;
+            ctx.translate(W / 2, H / 2);
+            ctx.rotate(wob); ctx.scale(1.06, 1.06);
+            ctx.translate(-W / 2, -H / 2);
+        }
+        if (shakeTime > 0) {
+            const m = shakeMag * (shakeTime / 0.35);
+            ctx.translate((Math.random() - 0.5) * m, (Math.random() - 0.5) * m);
+        }
+
+        drawTable(ctx, W, H);
+        drawCake(ctx, CAKE);
+
+        S.poops.forEach(p => drawPoop(ctx, p));
+
+        const mTraps = S.traps.filter(t => t.type === 'mousetrap');
+        const oldestMouseTrap = mTraps.length >= CONFIG.MAX_MOUSETRAPS ? mTraps[0] : null;
+        S.traps.forEach(t => drawTrap(ctx, t, oldestMouseTrap));
+
+        S.eggs.forEach(egg => drawEgg(ctx, egg));
+
+        // 設置ゴーストプレビュー
+        if (mode === 'PLAYING' && S.pointer.inField && ['sticky', 'poison', 'spider', 'mousetrap'].includes(S.selectedTool)) {
+            const ok = S.canPlaceAt(S.pointer.x, S.pointer.y);
+            ctx.save();
+            ctx.translate(S.pointer.x, S.pointer.y);
+            ctx.strokeStyle = ok ? '#2ed573' : '#ff4757';
+            ctx.fillStyle = ok ? 'rgba(46, 213, 115, 0.2)' : 'rgba(255, 71, 87, 0.26)';
+            ctx.lineWidth = 2.5;
+            const r = S.selectedTool === 'spider' ? 125 : 26;
+            ctx.beginPath(); ctx.arc(0, 0, r, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+            ctx.restore();
+        }
+
+        // 地上の敵（ジャンプ中は他より手前に描くため2パス）
+        const drawOneEnemy = (e) => {
+            drawCockroach(ctx, e.x, e.y, e.angle, e.scale, e.color1, e.color2, e.legPhase, {
+                type: e.type,
+                hit: e.hitFlash > 0,
+                frozen: e.freezeTimer > 0,
+                armor: e.armor,
+                buffed: e.buffed,
+                poisoned: e.poisoned,
+                domino: e.domino,
+                jumpZ: e.jumpZ || 0
+            });
+            if (e.detourState === 'pause') {
+                ctx.save();
+                ctx.font = '900 18px sans-serif'; ctx.textAlign = 'center';
+                ctx.lineWidth = 4; ctx.strokeStyle = '#26140c';
+                ctx.strokeText('?', e.x, e.y - 20 * e.scale);
+                ctx.fillStyle = '#ffe066';
+                ctx.fillText('?', e.x, e.y - 20 * e.scale);
+                ctx.restore();
+            }
+            if (e.hp < e.maxHp) {
+                const bw = 26 * e.scale;
+                const zy = e.jumpZ || 0;
+                ctx.fillStyle = 'rgba(0,0,0,0.6)'; ctx.fillRect(e.x - bw / 2, e.y - zy - 18 * e.scale, bw, 4);
+                ctx.fillStyle = e.poisoned ? '#d980fa' : '#ff6b6b';
+                ctx.fillRect(e.x - bw / 2, e.y - zy - 18 * e.scale, bw * (e.hp / e.maxHp), 4);
+            }
+        };
+
+        S.enemies.forEach(e => { if (!(e.jumpZ > 0)) drawOneEnemy(e); });
+        S.spiders.forEach(sp => drawSpider(ctx, sp));
+        S.smallMice.forEach(m => drawSmallMouse(ctx, m));
+        S.bigMice.forEach(m => drawBigMouse(ctx, m));
+        // ジャンプ中のGと天井飛来Gは最前面に描画
+        S.enemies.forEach(e => { if (e.jumpZ > 0) drawOneEnemy(e); });
+        if (S.airDrops) S.airDrops.forEach(d => drawAirDrop(ctx, d));
+
+        S.slaps.forEach(s => {
+            ctx.save();
+            ctx.globalAlpha = s.life / 0.24;
+            ctx.strokeStyle = '#fff'; ctx.lineWidth = 3;
+            ctx.beginPath(); ctx.arc(s.x, s.y, 20 + (1 - s.life / 0.24) * 18, 0, Math.PI * 2); ctx.stroke();
+            ctx.restore();
+        });
+
+        S.sparks.forEach(s => {
+            ctx.save();
+            ctx.globalAlpha = Math.max(0, s.life / 0.25);
+            ctx.fillStyle = '#ffe066';
+            ctx.fillRect(s.x - 2, s.y - 2, 4, 4);
+            ctx.restore();
+        });
+
+        S.particles.forEach(p => {
+            ctx.save();
+            ctx.globalAlpha = Math.max(0, p.life / p.maxLife);
+            ctx.fillStyle = p.color;
+            ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2); ctx.fill();
+            ctx.restore();
+        });
+
+        if (S.bombSmokeAlpha > 0) {
+            ctx.fillStyle = `rgba(255, 255, 255, ${S.bombSmokeAlpha.toFixed(2)})`;
+            ctx.fillRect(0, 0, W, H);
+        }
+
+        if (S.bannerTimer > 0) {
+            ctx.save();
+            ctx.globalAlpha = Math.min(1, S.bannerTimer);
+            ctx.fillStyle = 'rgba(28, 16, 10, 0.85)';
+            ctx.fillRect(0, H * 0.41 - 24, W, 48);
+            ctx.font = '900 17px sans-serif'; ctx.textAlign = 'center';
+            ctx.fillStyle = S.bannerColor;
+            ctx.fillText(S.bannerText, W / 2, H * 0.41 + 6);
+            ctx.restore();
+        }
+
+        if (mode === 'GO_DIVE') {
+            const p = Math.min(1, goTimer / 0.8);
+            const ease = p * p * p;
+            const gx = W * 0.5 + Math.sin(p * 18) * 14 * (1 - p);
+            const gy = -40 + (H * 0.48 + 40) * ease;
+            drawCockroach(ctx, gx, gy, Math.PI / 2, 1.3 + ease * 11, '#4a2c1d', '#1f1008', performance.now() * 0.05, { wings: true, giant: true });
+        } else if (mode === 'GO_DIZZY') {
+            drawCockroach(ctx, W * 0.5, H * 0.5, Math.PI / 2 + 0.15, 11.5, '#4a2c1d', '#1f1008', performance.now() * 0.05, { wings: true, giant: true });
+            drawDizzy(ctx, W, H);
+        }
+
+        S.popups.forEach(pop => {
+            ctx.save();
+            ctx.globalAlpha = Math.max(0, pop.life);
+            ctx.font = `900 ${pop.size}px sans-serif`; ctx.textAlign = 'center';
+            ctx.lineWidth = 4; ctx.strokeStyle = '#26140c';
+            ctx.strokeText(pop.text, pop.x, pop.y);
+            ctx.fillStyle = pop.color;
+            ctx.fillText(pop.text, pop.x, pop.y);
+            ctx.restore();
+        });
+
+        if (S.flashAlpha > 0) {
+            ctx.fillStyle = S.flashColor; ctx.globalAlpha = S.flashAlpha;
+            ctx.fillRect(0, 0, W, H);
+        }
+
+        ctx.restore();
+    }
+
+    return { loadImages, draw };
+})();
