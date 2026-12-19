@@ -692,10 +692,10 @@
     }
 
     function enterTitle() {
-        const fromDex = (mode === 'DEX');
+        const fromTitleSub = (mode === 'DEX' || mode === 'RANKING');
         mode = 'TITLE';
         attractTimer = 0;
-        if (!fromDex || titleStage.spiders.length === 0) {
+        if (!fromTitleSub || titleStage.spiders.length === 0) {
             setupTitleScene();
         }
         hideAllOverlays();
@@ -730,7 +730,11 @@
     }
 
     function enterRanking(returnTo = 'TITLE') {
-        Sound.stopBgm();
+        if (returnTo !== 'TITLE') {
+            Sound.stopBgm();
+        } else if (!(Sound.bgmPlaying && Sound.bgmMode === 'title')) {
+            Sound.startTitleBgm();
+        }
         rankReturnTo = returnTo;
         mode = 'RANKING';
         attractTimer = 0;
@@ -1562,17 +1566,10 @@
             return;
         }
         if (mode === 'TITLE') {
-            attractTimer += dt;
             updateTitleStage(dt);
-            if (attractTimer >= 22.0) enterDemo();
             return;
         }
-        if (mode === 'RANKING' && rankReturnTo === 'TITLE') {
-            attractTimer += dt;
-            if (attractTimer >= 5.5) enterTitle();
-            return;
-        }
-        if (mode === 'PAUSED' || mode === 'NAME_ENTRY' || mode === 'GAMEOVER' || mode === 'DEX') return;
+        if (mode === 'PAUSED' || mode === 'NAME_ENTRY' || mode === 'GAMEOVER' || mode === 'DEX' || mode === 'RANKING') return;
 
         if (flashAlpha > 0) flashAlpha = Math.max(0, flashAlpha - dt * 1.6);
         if (shakeTime > 0) shakeTime = Math.max(0, shakeTime - dt);
@@ -1631,14 +1628,12 @@
         }
 
         if (mode === 'DEMO') {
-            attractTimer += dt;
             if (enemies.length < 3) spawnEnemy('normal');
             if (Math.random() < 0.025 && enemies.length > 0) {
                 const target = enemies[Math.floor(Math.random() * enemies.length)];
                 slaps.push({ x: target.x, y: target.y, life: 0.22 });
                 damageEnemy(target, 18, 'newspaper');
             }
-            if (attractTimer >= 6.0) { enterRanking('TITLE'); return; }
         }
 
         if (mode === 'PLAYING') {
