@@ -6,9 +6,12 @@
     const Sound = window.OYATSU_AUDIO;
     const Graphics = window.OYATSU_GRAPHICS;
 
+    const appEl = document.getElementById('app');
     const canvas = document.getElementById('game-canvas');
     const ctx = canvas.getContext('2d');
     const fieldWrap = document.getElementById('field-wrap');
+    const titleCanvas = document.getElementById('title-stage-canvas');
+    const titleCtx = titleCanvas ? titleCanvas.getContext('2d') : null;
 
     // HUD・ツールバー要素
     const hudWave = document.getElementById('hud-wave');
@@ -27,7 +30,9 @@
     const btnBomb = document.getElementById('btn-bomb');
     const costBomb = document.getElementById('cost-bomb');
     const btnSticky = document.getElementById('btn-sticky');
+    const costSticky = document.getElementById('cost-sticky');
     const btnPoison = document.getElementById('btn-poison');
+    const costPoison = document.getElementById('cost-poison');
     const btnSpider = document.getElementById('btn-spider');
     const costSpider = document.getElementById('cost-spider');
     const btnMousetrap = document.getElementById('btn-mousetrap');
@@ -37,12 +42,19 @@
     const splashScreen = document.getElementById('splash-screen');
     const titleScreen = document.getElementById('title-screen');
     const rankingScreen = document.getElementById('ranking-screen');
+    const dexScreen = document.getElementById('dex-screen');
     const pauseScreen = document.getElementById('pause-screen');
     const nameEntryScreen = document.getElementById('name-entry-screen');
     const gameoverScreen = document.getElementById('gameover-screen');
 
+    const splashSoundOnBtn = document.getElementById('splash-sound-on');
+    const splashSoundOffBtn = document.getElementById('splash-sound-off');
     const startBtn = document.getElementById('start-btn');
     const openRankBtn = document.getElementById('open-rank-btn');
+    const openDexBtn = document.getElementById('open-dex-btn');
+    const dexBackBtn = document.getElementById('dex-back-btn');
+    const dexListEl = document.getElementById('dex-list');
+    const dexTabs = document.querySelectorAll('.dex-tab');
     const rankStartBtn = document.getElementById('rank-start-btn');
     const rankBackBtn = document.getElementById('rank-back-btn');
     const rankListEl = document.getElementById('rank-list');
@@ -58,7 +70,7 @@
     const resKills = document.getElementById('res-kills');
     const resRareDetail = document.getElementById('res-rare-detail');
 
-    const { COSTS, MAX_SPIDERS, MAX_MOUSETRAPS, MAX_EGGS, EGG_HATCH_TIME, TRACK_MARGIN, ENEMY_TYPES, WARY, AIR_DROP } = CONFIG;
+    const { COSTS, MAX_STICKIES, MAX_POISONS, MAX_SPIDERS, MAX_MOUSETRAPS, MAX_EGGS, EGG_HATCH_TIME, TRACK_MARGIN, ENEMY_TYPES, WARY, AIR_DROP } = CONFIG;
 
     // ==========================================
     // localStorage ランキング管理
@@ -161,6 +173,24 @@
     let popups = [];
     let slaps = [];
     let sparks = [];
+    let sprayPuffs = [];
+
+    // タイトル画面専用の周回ジオラマ状態（中央タイトル表示の周りをぐるぐる動く）
+    let TW = 400, TH = 720;
+    const titleStage = {
+        W: 400, H: 720,
+        traps: [],
+        spiders: [],
+        enemies: [],
+        smallMice: [],
+        bigMice: [],
+        sprayPuffs: [],
+        particles: [],
+        popups: [],
+        spawnTimer: 0,
+        actionTimer: 0,
+        poisonRespawnTimer: 0
+    };
 
     let bombSmokeAlpha = 0;
     let flashAlpha = 0;
@@ -184,8 +214,81 @@
         ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
         CAKE.x = W / 2;
         CAKE.y = Math.max(84, Math.min(98, H * 0.145));
+
+        if (titleCanvas && titleCtx && appEl) {
+            const ar = appEl.getBoundingClientRect();
+            TW = ar.width || W;
+            TH = ar.height || H;
+            titleCanvas.width = Math.floor(TW * dpr);
+            titleCanvas.height = Math.floor(TH * dpr);
+            titleCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+            titleStage.W = TW;
+            titleStage.H = TH;
+        }
     }
     window.addEventListener('resize', resize);
+
+    let currentDexCat = 'all';
+
+    function renderDex(cat = 'all') {
+        currentDexCat = cat;
+        dexTabs.forEach(tb => tb.classList.toggle('active', tb.dataset.cat === cat));
+        dexListEl.innerHTML = '';
+        const items = (CONFIG.PEST_DEX || []).filter(it => cat === 'all' || it.category === cat);
+        items.forEach(item => {
+            const card = document.createElement('div');
+            card.className = 'dex-item';
+
+            const head = document.createElement('div');
+            head.className = 'dex-head';
+
+            const cvs = document.createElement('canvas');
+            cvs.className = 'dex-thumb';
+            head.appendChild(cvs);
+
+            const meta = document.createElement('div');
+            meta.className = 'dex-meta';
+
+            const nameRow = document.createElement('div');
+            nameRow.className = 'dex-name-row';
+            const nameEl = document.createElement('span');
+            nameEl.className = 'dex-name';
+            nameEl.textContent = item.name;
+            const tagEl = document.createElement('span');
+            tagEl.className = `dex-tag ${item.tagClass || 'tag-normal'}`;
+            tagEl.textContent = item.tag;
+            nameRow.appendChild(nameEl);
+            nameRow.appendChild(tagEl);
+
+            const statsEl = document.createElement('div');
+            statsEl.className = 'dex-stats';
+            statsEl.textContent = item.stats;
+
+            meta.appendChild(nameRow);
+            meta.appendChild(statsEl);
+            head.appendChild(meta);
+
+            const descEl = document.createElement('p');
+            descEl.className = 'dex-desc';
+            descEl.textContent = item.desc;
+
+            const triviaEl = document.createElement('div');
+            triviaEl.className = 'dex-trivia';
+            const tLbl = document.createElement('span');
+            tLbl.className = 'dex-trivia-lbl';
+            tLbl.textContent = '💡 豆知識';
+            triviaEl.appendChild(tLbl);
+            triviaEl.appendChild(document.createTextNode(item.trivia));
+
+            card.appendChild(head);
+            card.appendChild(descEl);
+            card.appendChild(triviaEl);
+            dexListEl.appendChild(card);
+
+            Graphics.drawPestIcon(cvs, item.id);
+        });
+        dexListEl.scrollTop = 0;
+    }
 
     // ==========================================
     // アーケード画面遷移
@@ -194,18 +297,420 @@
         splashScreen.classList.add('hidden');
         titleScreen.classList.add('hidden');
         rankingScreen.classList.add('hidden');
+        dexScreen.classList.add('hidden');
         pauseScreen.classList.add('hidden');
         nameEntryScreen.classList.add('hidden');
         gameoverScreen.classList.add('hidden');
         demoBanner.classList.add('hidden');
     }
 
+    // 中央のタイトルUIを囲む角丸外周トラック上の座標を計算
+    function titleOrbitPos(ang, inset = 0) {
+        const cx = TW / 2;
+        const cy = TH / 2;
+        const rx = Math.max(70, TW * 0.44 - inset);
+        const ry = Math.max(110, TH * 0.43 - inset);
+        const ca = Math.cos(ang);
+        const sa = Math.sin(ang);
+        const p = 0.62;
+        return {
+            x: cx + Math.sign(ca) * Math.pow(Math.abs(ca), p) * rx,
+            y: cy + Math.sign(sa) * Math.pow(Math.abs(sa), p) * ry
+        };
+    }
+
+    function addTitlePopup(x, y, text, color = '#fff', size = 13) {
+        titleStage.popups.push({ x, y, text, color, size, life: 1.0, vy: -32 });
+    }
+
+    function spawnTitleParticles(x, y, color, count, speed = 75, size = 4) {
+        for (let i = 0; i < count; i++) {
+            const a = Math.random() * Math.PI * 2;
+            const s = speed * (0.4 + Math.random() * 0.8);
+            titleStage.particles.push({
+                x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s,
+                r: size * (0.6 + Math.random() * 0.8),
+                color, life: 0.42 + Math.random() * 0.3, maxLife: 0.72
+            });
+        }
+    }
+
+    function spawnTitleRoach() {
+        const r = Math.random();
+        const typeKey = r < 0.58 ? 'normal' : (r < 0.78 ? 'banana' : (r < 0.92 ? 'domino' : 'yoroi'));
+        const t = ENEMY_TYPES[typeKey];
+        const ang = Math.random() * Math.PI * 2;
+        const inset = (Math.random() - 0.5) * 18;
+        const pos = titleOrbitPos(ang, inset);
+        const dir = Math.random() < 0.5 ? 1 : -1;
+        titleStage.enemies.push({
+            id: nextId++,
+            type: typeKey,
+            ...t,
+            baseSpeed: t.speed,
+            hp: t.hp,
+            maxHp: t.hp,
+            x: pos.x,
+            y: pos.y,
+            angle: ang + (dir > 0 ? Math.PI / 2 : -Math.PI / 2),
+            orbitAng: ang,
+            orbitDir: dir,
+            orbitInset: inset,
+            orbitSpeed: (0.42 + Math.random() * 0.34) * (t.speed / 56),
+            legPhase: Math.random() * 10,
+            capturedBy: null,
+            fleeTimer: 0,
+            freezeTimer: 0,
+            eatTimer: 0,
+            poisoned: false,
+            poisonTick: 0,
+            hitFlash: 0
+        });
+    }
+
+    function spawnTitlePoisonBait() {
+        const ang = Math.random() * Math.PI * 2;
+        const inset = (Math.random() - 0.5) * 14;
+        const pos = titleOrbitPos(ang, inset);
+        titleStage.traps.push({
+            type: 'poison',
+            x: pos.x,
+            y: pos.y,
+            count: 0,
+            max: 4,
+            radius: 28
+        });
+    }
+
+    function setupTitleScene() {
+        titleStage.traps = [];
+        titleStage.spiders = [];
+        titleStage.enemies = [];
+        titleStage.smallMice = [];
+        titleStage.bigMice = [];
+        titleStage.sprayPuffs = [];
+        titleStage.particles = [];
+        titleStage.popups = [];
+
+        // 毒餌を2個、外周のランダム位置に設置
+        for (let i = 0; i < 2; i++) spawnTitlePoisonBait();
+
+        // アシダカグモ（軍曹）を2匹、タイトル外周のランダム位置に配置してぐるぐる巡回
+        const baseAng = Math.random() * Math.PI * 2;
+        for (let i = 0; i < 2; i++) {
+            const ang = baseAng + i * Math.PI + (Math.random() - 0.5) * 0.9;
+            const dir = Math.random() < 0.5 ? 1 : -1;
+            const inset = (Math.random() - 0.5) * 12;
+            const pos = titleOrbitPos(ang, inset);
+            titleStage.spiders.push({
+                id: nextId++,
+                x: pos.x,
+                y: pos.y,
+                angle: ang + (dir > 0 ? Math.PI / 2 : -Math.PI / 2),
+                orbitAng: ang,
+                orbitDir: dir,
+                orbitInset: inset,
+                orbitSpeed: 0.46 + Math.random() * 0.22,
+                hp: 100,
+                maxHp: 100,
+                legPhase: Math.random() * 6,
+                capturedEnemyId: null,
+                captureTimer: 0,
+                digestTimer: 0,
+                refugeTimer: 0,
+                hitFlash: 0
+            });
+        }
+
+        // ハツカネズミ＆ドブネズミも無敵で気持ちよく外周を走らせる
+        const smAng = Math.random() * Math.PI * 2;
+        const smDir = Math.random() < 0.5 ? 1 : -1;
+        const smPos = titleOrbitPos(smAng, -8);
+        titleStage.smallMice.push({
+            x: smPos.x, y: smPos.y,
+            angle: smAng + (smDir > 0 ? Math.PI / 2 : -Math.PI / 2),
+            orbitAng: smAng, orbitDir: smDir, orbitInset: -8,
+            orbitSpeed: 0.92 + Math.random() * 0.24,
+            legPhase: Math.random() * 6,
+            turnTimer: 4.5 + Math.random() * 4.0
+        });
+
+        const bmAng = smAng + Math.PI + (Math.random() - 0.5) * 0.8;
+        const bmDir = -smDir;
+        const bmPos = titleOrbitPos(bmAng, -4);
+        titleStage.bigMice.push({
+            x: bmPos.x, y: bmPos.y,
+            angle: bmAng + (bmDir > 0 ? Math.PI / 2 : -Math.PI / 2),
+            orbitAng: bmAng, orbitDir: bmDir, orbitInset: -4,
+            orbitSpeed: 0.64 + Math.random() * 0.18,
+            phase: 'CHARGE',
+            legPhase: Math.random() * 6,
+            turnTimer: 5.5 + Math.random() * 4.5
+        });
+
+        // ゴキブリをランダムに3〜4匹配置
+        const initCount = 3 + Math.floor(Math.random() * 2);
+        for (let i = 0; i < initCount; i++) spawnTitleRoach();
+
+        titleStage.spawnTimer = 0.6 + Math.random() * 0.8;
+        titleStage.actionTimer = 1.4 + Math.random() * 1.5;
+        titleStage.poisonRespawnTimer = 0;
+    }
+
+    function updateTitleStage(dt) {
+        const S = titleStage;
+
+        for (let i = S.particles.length - 1; i >= 0; i--) {
+            const p = S.particles[i];
+            p.x += p.vx * dt; p.y += p.vy * dt;
+            p.vx *= Math.pow(0.15, dt); p.vy *= Math.pow(0.15, dt);
+            p.life -= dt;
+            if (p.life <= 0) S.particles.splice(i, 1);
+        }
+        for (let i = S.popups.length - 1; i >= 0; i--) {
+            const pop = S.popups[i];
+            pop.y += pop.vy * dt; pop.life -= dt * 1.15;
+            if (pop.life <= 0) S.popups.splice(i, 1);
+        }
+        for (let i = S.sprayPuffs.length - 1; i >= 0; i--) {
+            S.sprayPuffs[i].life -= dt;
+            if (S.sprayPuffs[i].life <= 0) S.sprayPuffs.splice(i, 1);
+        }
+
+        // 毒餌が減ったら少し経ってから別位置に再配置
+        if (S.traps.length < 2) {
+            S.poisonRespawnTimer -= dt;
+            if (S.poisonRespawnTimer <= 0) {
+                spawnTitlePoisonBait();
+                S.poisonRespawnTimer = 2.8 + Math.random() * 2.0;
+            }
+        }
+
+        // ゴキブリは最大4匹まで繰り返しランダム出現
+        S.spawnTimer -= dt;
+        if (S.spawnTimer <= 0) {
+            S.spawnTimer = 0.65 + Math.random() * 1.05;
+            if (S.enemies.length < 4) spawnTitleRoach();
+        }
+
+        // ランダムに「スプレー追い払い」または「冷却凍結」を発動
+        S.actionTimer -= dt;
+        if (S.actionTimer <= 0) {
+            S.actionTimer = 1.5 + Math.random() * 1.9;
+            const cands = S.enemies.filter(e => e.hp > 0 && !e.capturedBy);
+            if (cands.length > 0) {
+                const tgt = cands[Math.floor(Math.random() * cands.length)];
+                const px = tgt.x;
+                const py = tgt.y;
+                const sprayAng = Math.atan2(py - TH / 2, px - TW / 2);
+                const ox = px - Math.cos(sprayAng) * 28;
+                const oy = py - Math.sin(sprayAng) * 28;
+                const isFreeze = Math.random() < 0.46;
+
+                S.sprayPuffs.push({ x: ox, y: oy, ang: sprayAng, kind: isFreeze ? 'freeze' : 'spray', life: 0.56, maxLife: 0.56 });
+
+                if (isFreeze) {
+                    spawnTitleParticles(px, py, 'rgba(140,235,255,0.92)', 12, 85, 6);
+                    addTitlePopup(px, py - 16, '❄️ カチコチ!', '#70a1ff', 12);
+                    S.enemies.forEach(en => {
+                        if (en.hp > 0 && !en.capturedBy && Math.hypot(en.x - px, en.y - py) <= 78 + en.radius) {
+                            en.freezeTimer = 2.4 + Math.random() * 1.2;
+                            en.fleeTimer = 0;
+                        }
+                    });
+                } else {
+                    spawnTitleParticles(px, py, 'rgba(255,248,225,0.88)', 11, 90, 6.5);
+                    addTitlePopup(px, py - 16, '💨 シュッ!', '#ffeaa7', 12);
+                    S.enemies.forEach(en => {
+                        if (en.hp > 0 && !en.capturedBy && Math.hypot(en.x - px, en.y - py) <= 78 + en.radius) {
+                            en.orbitDir *= -1;
+                            en.fleeTimer = 0.95 + Math.random() * 0.7;
+                            en.freezeTimer = 0;
+                            en.hp -= 10 + Math.floor(Math.random() * 14);
+                            en.hitFlash = 0.14;
+                            if (en.hp <= 0) {
+                                spawnTitleParticles(en.x, en.y, en.color1, 9, 85, 4);
+                            }
+                        }
+                    });
+                }
+            }
+        }
+
+        // ハツカネズミ＆ドブネズミの周回（やられずに楽しく走り回る）
+        const updateTitleMouse = (m, moveSpeed, legMult) => {
+            m.turnTimer -= dt;
+            if (m.turnTimer <= 0) {
+                m.turnTimer = 4.5 + Math.random() * 5.0;
+                if (Math.random() < 0.45) m.orbitDir *= -1;
+            }
+            m.orbitAng += m.orbitDir * m.orbitSpeed * dt;
+            const dst = titleOrbitPos(m.orbitAng, m.orbitInset);
+            const dx = dst.x - m.x;
+            const dy = dst.y - m.y;
+            const dist = Math.hypot(dx, dy);
+            if (dist > 1) {
+                m.angle = Math.atan2(dy, dx);
+                const step = Math.min(dist, moveSpeed * dt);
+                m.x += (dx / dist) * step;
+                m.y += (dy / dist) * step;
+            }
+            m.legPhase += dt * legMult;
+        };
+        S.smallMice.forEach(m => updateTitleMouse(m, 145, 36));
+        S.bigMice.forEach(m => updateTitleMouse(m, 112, 42));
+
+        // アシダカグモ2匹の周回＆捕食AI
+        for (const sp of S.spiders) {
+            if (sp.digestTimer > 0) {
+                sp.digestTimer -= dt;
+                continue;
+            }
+            if (sp.capturedEnemyId !== null) {
+                const target = S.enemies.find(en => en.id === sp.capturedEnemyId);
+                if (!target || target.hp <= 0) {
+                    sp.capturedEnemyId = null;
+                    sp.digestTimer = 1.8;
+                    continue;
+                }
+                target.x = sp.x + Math.cos(sp.angle) * 18;
+                target.y = sp.y + Math.sin(sp.angle) * 18;
+                target.legPhase += dt * 45;
+                sp.captureTimer -= dt;
+                if (sp.captureTimer <= 0) {
+                    spawnTitleParticles(target.x, target.y, target.color1, 9, 85, 4);
+                    target.hp = 0;
+                    sp.capturedEnemyId = null;
+                    sp.digestTimer = 1.8 + Math.random() * 0.8;
+                    addTitlePopup(sp.x, sp.y - 16, 'モグモグ…', '#ffe066', 11);
+                }
+                continue;
+            }
+
+            let target = null;
+            let bestD = 148;
+            for (const e of S.enemies) {
+                if (e.hp <= 0 || e.capturedBy !== null) continue;
+                const d = Math.hypot(e.x - sp.x, e.y - sp.y);
+                if (d < bestD) { bestD = d; target = e; }
+            }
+
+            if (target) {
+                const dx = target.x - sp.x;
+                const dy = target.y - sp.y;
+                const dist = Math.hypot(dx, dy);
+                sp.angle = Math.atan2(dy, dx);
+                if (dist > 18) {
+                    sp.x += (dx / dist) * 112 * dt;
+                    sp.y += (dy / dist) * 112 * dt;
+                    sp.legPhase += dt * 30;
+                } else {
+                    target.capturedBy = sp.id;
+                    target.freezeTimer = 0;
+                    sp.capturedEnemyId = target.id;
+                    sp.captureTimer = Math.min(1.1, target.captureTime);
+                    addTitlePopup(sp.x, sp.y - 16, '捕獲!', '#dfe6e9', 12);
+                }
+            } else {
+                sp.orbitAng += sp.orbitDir * sp.orbitSpeed * dt;
+                const dst = titleOrbitPos(sp.orbitAng, sp.orbitInset);
+                const dx = dst.x - sp.x;
+                const dy = dst.y - sp.y;
+                const dist = Math.hypot(dx, dy);
+                if (dist > 1.5) {
+                    sp.angle = Math.atan2(dy, dx);
+                    const step = Math.min(dist, 82 * dt);
+                    sp.x += (dx / dist) * step;
+                    sp.y += (dy / dist) * step;
+                    sp.legPhase += dt * 22;
+                }
+            }
+        }
+
+        // ゴキブリの周回・凍結・毒餌食べ・逃走更新
+        for (let i = S.enemies.length - 1; i >= 0; i--) {
+            const e = S.enemies[i];
+            if (e.hp <= 0) { S.enemies.splice(i, 1); continue; }
+            if (e.hitFlash > 0) e.hitFlash -= dt;
+
+            if (e.poisoned) {
+                e.poisonTick += dt;
+                if (e.poisonTick >= 0.5) {
+                    e.poisonTick = 0;
+                    spawnTitleParticles(e.x, e.y - 3, '#d980fa', 2, 22, 2.8);
+                    e.hp -= 7;
+                    if (e.hp <= 0) {
+                        spawnTitleParticles(e.x, e.y, '#be2edd', 9, 80, 4);
+                        S.enemies.splice(i, 1);
+                        continue;
+                    }
+                }
+            }
+
+            if (e.capturedBy !== null) continue;
+            if (e.freezeTimer > 0) { e.freezeTimer -= dt; continue; }
+            if (e.eatTimer > 0) { e.eatTimer -= dt; continue; }
+
+            // 毒餌に近づいたらモグモグ食べて毒状態に
+            for (let tIdx = S.traps.length - 1; tIdx >= 0; tIdx--) {
+                const tr = S.traps[tIdx];
+                if (tr.type === 'poison' && !e.poisoned && Math.hypot(e.x - tr.x, e.y - tr.y) < tr.radius) {
+                    e.eatTimer = 0.55;
+                    e.poisoned = true;
+                    e.poisonTick = 0;
+                    e.speed = e.baseSpeed * 0.55;
+                    tr.count++;
+                    spawnTitleParticles(tr.x, tr.y, '#d980fa', 6, 45, 3);
+                    addTitlePopup(e.x, e.y - 16, '☠️ 毒状態!', '#d980fa', 12);
+                    if (tr.count >= tr.max) {
+                        S.traps.splice(tIdx, 1);
+                        S.poisonRespawnTimer = 2.6 + Math.random() * 1.8;
+                    }
+                    break;
+                }
+            }
+            if (e.eatTimer > 0) continue;
+
+            const speedMult = (e.fleeTimer > 0 ? 1.75 : 1.0) * (e.poisoned ? 0.58 : 1.0);
+            if (e.fleeTimer > 0) e.fleeTimer -= dt;
+
+            // タイトル表示の周りをぐるぐる移動
+            e.orbitAng += e.orbitDir * e.orbitSpeed * speedMult * dt;
+            const wobble = Math.sin(e.orbitAng * 3 + e.id) * 8;
+            const dst = titleOrbitPos(e.orbitAng, e.orbitInset + wobble);
+            const dx = dst.x - e.x;
+            const dy = dst.y - e.y;
+            const dist = Math.hypot(dx, dy);
+            if (dist > 1) {
+                e.angle = Math.atan2(dy, dx);
+                const move = Math.min(dist, e.speed * 1.35 * speedMult * dt);
+                e.x += (dx / dist) * move;
+                e.y += (dy / dist) * move;
+            }
+            e.legPhase += dt * (e.speed * 0.55 * speedMult);
+        }
+    }
+
     function enterTitle() {
-        Sound.stopBgm();
+        const fromDex = (mode === 'DEX');
         mode = 'TITLE';
         attractTimer = 0;
+        if (!fromDex || titleStage.spiders.length === 0) {
+            setupTitleScene();
+        }
         hideAllOverlays();
         titleScreen.classList.remove('hidden');
+        if (!(Sound.bgmPlaying && Sound.bgmMode === 'title')) {
+            Sound.startTitleBgm();
+        }
+    }
+
+    function enterDex() {
+        mode = 'DEX';
+        attractTimer = 0;
+        renderDex(currentDexCat);
+        hideAllOverlays();
+        dexScreen.classList.remove('hidden');
     }
 
     function enterDemo() {
@@ -249,8 +754,28 @@
 
         btnSpray.classList.toggle('disabled', gold < COSTS.spray);
         btnFreeze.classList.toggle('disabled', gold < COSTS.freeze);
-        btnSticky.classList.toggle('disabled', gold < COSTS.sticky);
-        btnPoison.classList.toggle('disabled', gold < COSTS.poison);
+        const stickyCount = traps.filter(t => t.type === 'sticky').length;
+        const stickyMaxed = stickyCount >= MAX_STICKIES;
+        btnSticky.classList.toggle('disabled', stickyMaxed || gold < COSTS.sticky);
+        if (stickyMaxed) {
+            costSticky.textContent = `上限 ${MAX_STICKIES}/${MAX_STICKIES}`;
+            costSticky.classList.add('maxed');
+        } else {
+            costSticky.textContent = `¥${COSTS.sticky} ${stickyCount}/${MAX_STICKIES}`;
+            costSticky.classList.remove('maxed');
+        }
+
+        const poisonCount = traps.filter(t => t.type === 'poison').length;
+        const poisonMaxed = poisonCount >= MAX_POISONS;
+        btnPoison.classList.toggle('disabled', poisonMaxed || gold < COSTS.poison);
+        if (poisonMaxed) {
+            costPoison.textContent = `上限 ${MAX_POISONS}/${MAX_POISONS}`;
+            costPoison.classList.add('maxed');
+        } else {
+            costPoison.textContent = `¥${COSTS.poison} ${poisonCount}/${MAX_POISONS}`;
+            costPoison.classList.remove('maxed');
+        }
+
         btnMousetrap.classList.toggle('disabled', gold < COSTS.mousetrap);
 
         const mtCount = traps.filter(t => t.type === 'mousetrap').length;
@@ -297,11 +822,35 @@
         });
     });
 
-    splashScreen.addEventListener('click', () => { Sound.init(); enterTitle(); });
+    function leaveSplash(muted) {
+        if (mode !== 'SPLASH') return;
+        Sound.init();
+        Sound.setMuted(muted);
+        muteBtn.textContent = Sound.muted ? '🔇' : '🔊';
+        enterTitle();
+    }
+
+    splashSoundOnBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        leaveSplash(false);
+    });
+    splashSoundOffBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        leaveSplash(true);
+    });
+    splashScreen.addEventListener('click', () => leaveSplash(false));
     startBtn.addEventListener('click', () => { Sound.init(); startGame(); });
     rankStartBtn.addEventListener('click', () => { Sound.init(); startGame(); });
     retryBtn.addEventListener('click', () => { Sound.init(); startGame(); });
     openRankBtn.addEventListener('click', () => { Sound.init(); enterRanking('TITLE'); });
+    openDexBtn.addEventListener('click', () => { Sound.init(); enterDex(); });
+    dexBackBtn.addEventListener('click', () => { Sound.init(); enterTitle(); });
+    dexTabs.forEach(tb => {
+        tb.addEventListener('click', () => {
+            Sound.init();
+            renderDex(tb.dataset.cat);
+        });
+    });
     goRankBtn.addEventListener('click', () => { Sound.init(); enterRanking('GAMEOVER'); });
     rankBackBtn.addEventListener('click', () => {
         Sound.init();
@@ -396,6 +945,7 @@
         popups = [];
         slaps = [];
         sparks = [];
+        sprayPuffs = [];
         bombSmokeAlpha = 0;
         flashAlpha = 0;
         shakeTime = 0;
@@ -754,8 +1304,9 @@
         return { x: e.clientX - r.left, y: e.clientY - r.top };
     }
 
-    function canPlaceAt(x, y) {
+    function canPlaceAt(x, y, tool = selectedTool) {
         if (x < 16 || x > W - 16 || y < 16 || y > H - 16) return false;
+        if ((tool === 'sticky' || tool === 'poison') && y < CAKE.y) return false;
         if (Math.hypot(x - CAKE.x, y - CAKE.y) < CAKE.radius + 20) return false;
         for (const t of traps) {
             if (Math.hypot(x - t.x, y - t.y) < 32) return false;
@@ -915,6 +1466,7 @@
                 traps.splice(i, 1);
                 Sound.playPlace();
                 addPopup(t.x, t.y - 10, '満杯片付け!', '#ffeaa7', 13);
+                updateHUD();
                 return;
             }
         }
@@ -927,14 +1479,23 @@
             fireFreeze(p.x, p.y); freezeTickCd = 0.16;
         } else if (['sticky', 'poison', 'spider', 'mousetrap'].includes(selectedTool)) {
             const cost = COSTS[selectedTool];
+            if (selectedTool === 'sticky' && traps.filter(t => t.type === 'sticky').length >= MAX_STICKIES) {
+                addPopup(p.x, p.y - 12, `上限(${MAX_STICKIES}個)!`, '#ff7675', 14); return;
+            }
+            if (selectedTool === 'poison' && traps.filter(t => t.type === 'poison').length >= MAX_POISONS) {
+                addPopup(p.x, p.y - 12, `上限(${MAX_POISONS}個)!`, '#ff7675', 14); return;
+            }
             if (selectedTool === 'spider' && spiders.length >= MAX_SPIDERS) {
                 addPopup(p.x, p.y - 12, '上限(3体)!', '#ff7675', 14); return;
             }
             if (gold < cost) {
                 addPopup(p.x, p.y - 12, `資金不足(¥${cost})`, '#ff7675', 14); return;
             }
-            if (!canPlaceAt(p.x, p.y)) {
-                addPopup(p.x, p.y - 12, '配置不可!', '#ff7675', 13); return;
+            if (!canPlaceAt(p.x, p.y, selectedTool)) {
+                const msg = ((selectedTool === 'sticky' || selectedTool === 'poison') && p.y < CAKE.y)
+                    ? 'G不通過エリア!'
+                    : '配置不可!';
+                addPopup(p.x, p.y - 12, msg, '#ff7675', 13); return;
             }
             gold -= cost;
             Sound.playPlace();
@@ -998,13 +1559,12 @@
         }
 
         if (mode === 'SPLASH') {
-            attractTimer += dt;
-            if (attractTimer >= 2.2) enterTitle();
             return;
         }
         if (mode === 'TITLE') {
             attractTimer += dt;
-            if (attractTimer >= 5.5) enterDemo();
+            updateTitleStage(dt);
+            if (attractTimer >= 22.0) enterDemo();
             return;
         }
         if (mode === 'RANKING' && rankReturnTo === 'TITLE') {
@@ -1012,7 +1572,7 @@
             if (attractTimer >= 5.5) enterTitle();
             return;
         }
-        if (mode === 'PAUSED' || mode === 'NAME_ENTRY' || mode === 'GAMEOVER') return;
+        if (mode === 'PAUSED' || mode === 'NAME_ENTRY' || mode === 'GAMEOVER' || mode === 'DEX') return;
 
         if (flashAlpha > 0) flashAlpha = Math.max(0, flashAlpha - dt * 1.6);
         if (shakeTime > 0) shakeTime = Math.max(0, shakeTime - dt);
@@ -1038,6 +1598,9 @@
         }
         for (let i = slaps.length - 1; i >= 0; i--) {
             slaps[i].life -= dt; if (slaps[i].life <= 0) slaps.splice(i, 1);
+        }
+        for (let i = sprayPuffs.length - 1; i >= 0; i--) {
+            sprayPuffs[i].life -= dt; if (sprayPuffs[i].life <= 0) sprayPuffs.splice(i, 1);
         }
 
         if (mode === 'GO_DIVE') {
@@ -1227,7 +1790,7 @@
                 target.legPhase += dt * 45;
                 sp.captureTimer -= dt;
                 if (sp.captureTimer <= 0) {
-                    Sound.playSpiderEat();
+                    if (mode === 'PLAYING') Sound.playSpiderEat();
                     target.hp = 0;
                     killEnemy(target);
                     sp.capturedEnemyId = null;
@@ -1237,7 +1800,7 @@
                 continue;
             }
 
-            let target = null; let bestD = 125;
+            let target = null; let bestD = (mode === 'TITLE') ? 155 : 125;
             for (const e of enemies) {
                 // ジャンプ滞空中のGは狙わない
                 if (e.hp <= 0 || e.capturedBy !== null || e.stuckTrap !== null || e.detourState === 'jump') continue;
@@ -1256,7 +1819,7 @@
                     target.capturedBy = sp.id;
                     sp.capturedEnemyId = target.id;
                     sp.captureTimer = target.captureTime;
-                    Sound.playSpiderEat();
+                    if (mode === 'PLAYING') Sound.playSpiderEat();
                     addPopup(sp.x, sp.y - 18, '捕獲!', '#dfe6e9', 12);
                 }
             } else {
@@ -1648,12 +2211,22 @@
         Graphics.draw(ctx, {
             W, H, CAKE, mode, goTimer, shakeTime, shakeMag,
             poops, traps, eggs, enemies, airDrops, spiders, smallMice, bigMice,
-            slaps, sparks, particles, popups,
+            slaps, sparks, sprayPuffs, particles, popups,
             bombSmokeAlpha, bannerTimer, bannerColor, bannerText,
             flashAlpha, flashColor, pointer, selectedTool, canPlaceAt
         });
+        if (titleCtx && (mode === 'TITLE' || mode === 'DEX')) {
+            Graphics.drawTitleStage(titleCtx, titleStage);
+        }
         requestAnimationFrame(loop);
     }
+
+    // ブラウザの自動再生制限でAudioContextが停止中の場合、最初の操作で即座に再開する
+    const unlockAudio = () => {
+        if (Sound.bgmPlaying) Sound.init();
+    };
+    window.addEventListener('pointerdown', unlockAudio);
+    window.addEventListener('keydown', unlockAudio);
 
     window.addEventListener('load', () => {
         Graphics.loadImages(CONFIG.ASSETS);

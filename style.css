@@ -175,17 +175,17 @@ canvas {
     flex-shrink: 0;
     background: #23140c;
     border-top: 3px solid #5e3e28;
-    padding: 5px 5px 7px;
+    padding: 9px 8px calc(11px + env(safe-area-inset-bottom, 0px));
     display: flex;
     flex-direction: column;
-    gap: 5px;
+    gap: 8px;
     z-index: 10;
 }
 
 .tool-row {
     display: grid;
     grid-template-columns: repeat(4, 1fr);
-    gap: 4px;
+    gap: 7px;
 }
 
 .tool-btn {
@@ -194,8 +194,8 @@ canvas {
     border: 2px solid #5c402e;
     background: #3a2519;
     color: #f7ead9;
-    border-radius: 11px;
-    padding: 4px 2px 3px;
+    border-radius: 12px;
+    padding: 6px 3px 5px;
     display: flex;
     flex-direction: column;
     align-items: center;
@@ -203,7 +203,7 @@ canvas {
     cursor: pointer;
     font-family: inherit;
     transition: transform 0.08s, border-color 0.12s, background-color 0.12s;
-    min-height: 49px;
+    min-height: 62px;
     overflow: hidden;
 }
 
@@ -228,20 +228,20 @@ canvas {
 .tool-btn .t-top {
     display: flex;
     align-items: center;
-    gap: 2px;
-    font-size: 11px;
+    gap: 3px;
+    font-size: clamp(11px, 3vw, 13px);
     font-weight: 900;
-    line-height: 1.1;
+    line-height: 1.15;
     white-space: nowrap;
 }
 
-.tool-btn .t-ico { font-size: 14px; }
+.tool-btn .t-ico { font-size: clamp(14px, 3.8vw, 17px); }
 
 .tool-btn .t-cost {
-    font-size: 10px;
+    font-size: clamp(10px, 2.7vw, 11.5px);
     font-weight: 900;
     color: #ffe066;
-    margin-top: 2px;
+    margin-top: 3px;
     white-space: nowrap;
 }
 
@@ -292,16 +292,62 @@ canvas {
     margin-top: 8px;
 }
 
+.splash-actions {
+    margin-top: 34px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 14px;
+    animation: splashFadeIn 0.7s ease-out 0.35s both;
+}
+
+.splash-btn {
+    font-size: 16px;
+    padding: 10px 24px;
+    min-width: 126px;
+}
+
+.splash-hint {
+    font-size: 12px;
+    font-weight: 800;
+    color: rgba(255, 234, 167, 0.85);
+    letter-spacing: 0.08em;
+    animation: demoBlink 1.5s ease-in-out infinite;
+}
+
+@keyframes splashFadeIn {
+    0% { opacity: 0; transform: translateY(8px); }
+    100% { opacity: 1; transform: translateY(0); }
+}
+
 @keyframes splashPop {
     0% { transform: scale(0.75); opacity: 0; }
     60% { transform: scale(1.06); opacity: 1; }
     100% { transform: scale(1); opacity: 1; }
 }
 
-/* タイトル画面 */
+/* タイトル画面（中央配置＋暗い背景＋周囲をクモ＆Gが動き回るライブレイヤー） */
 #title-screen {
     background: radial-gradient(circle at center, rgba(58, 34, 19, 0.84) 0%, rgba(18, 10, 6, 0.94) 100%);
     backdrop-filter: blur(3px);
+}
+
+#title-stage-canvas {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+    z-index: 1;
+}
+
+.title-content {
+    position: relative;
+    z-index: 2;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    width: 100%;
 }
 
 .title-badge {
@@ -392,6 +438,7 @@ canvas {
 .copyright {
     position: absolute;
     bottom: 12px;
+    z-index: 2;
     font-size: 11px;
     font-weight: 700;
     color: rgba(255, 255, 255, 0.72);
@@ -551,4 +598,169 @@ canvas {
     font-weight: 800;
     text-align: left;
     color: #1e5631;
+}
+
+.title-sub-btns {
+    margin-top: 10px;
+}
+
+/* 害虫図鑑画面 */
+#dex-screen {
+    background: rgba(20, 12, 8, 0.93);
+    backdrop-filter: blur(4px);
+    padding: 14px 12px;
+}
+
+.dex-card {
+    background: #fffaf0;
+    border: 4px solid #5c3d28;
+    border-radius: 20px;
+    padding: 12px 12px 10px;
+    width: 100%;
+    max-width: 390px;
+    max-height: calc(100% - 62px);
+    display: flex;
+    flex-direction: column;
+    color: #2c1b10;
+    margin-bottom: 12px;
+    box-shadow: 0 14px 32px rgba(0, 0, 0, 0.65);
+}
+
+.dex-title {
+    font-size: 19px;
+    font-weight: 900;
+    color: #5c3d28;
+    margin: 0 0 8px;
+}
+
+.dex-tabs {
+    display: flex;
+    gap: 5px;
+    justify-content: center;
+    flex-wrap: wrap;
+    margin-bottom: 10px;
+    flex-shrink: 0;
+}
+
+.dex-tab {
+    appearance: none;
+    border: 2px solid #c9a682;
+    background: #f4e4d0;
+    color: #5c3d28;
+    font-family: inherit;
+    font-size: 11px;
+    font-weight: 900;
+    padding: 5px 9px;
+    border-radius: 999px;
+    cursor: pointer;
+}
+
+.dex-tab.active {
+    background: #5c3d28;
+    border-color: #3c2516;
+    color: #ffeaa7;
+}
+
+.dex-list {
+    display: flex;
+    flex-direction: column;
+    gap: 9px;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    touch-action: pan-y;
+    padding-right: 2px;
+}
+
+.dex-list * {
+    touch-action: pan-y;
+}
+
+.dex-item {
+    background: #f7ebdc;
+    border: 2px solid #d7b896;
+    border-radius: 14px;
+    padding: 9px 10px;
+    text-align: left;
+}
+
+.dex-head {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 6px;
+}
+
+.dex-thumb {
+    width: 68px;
+    height: 56px;
+    flex-shrink: 0;
+    border-radius: 10px;
+    border: 2px solid #8c5a32;
+    background: #d8aa76;
+    display: block;
+}
+
+.dex-meta {
+    flex: 1;
+    min-width: 0;
+}
+
+.dex-name-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+}
+
+.dex-name {
+    font-size: 14px;
+    font-weight: 900;
+    color: #2c1b10;
+}
+
+.dex-tag {
+    font-size: 10px;
+    font-weight: 900;
+    padding: 1px 7px;
+    border-radius: 999px;
+    color: #fff;
+}
+
+.dex-tag.tag-normal { background: #7f5539; }
+.dex-tag.tag-danger { background: #d63031; }
+.dex-tag.tag-swarm  { background: #e67e22; }
+.dex-tag.tag-rare   { background: #00a878; }
+.dex-tag.tag-mouse  { background: #6c5ce7; }
+.dex-tag.tag-ally   { background: #2e7d32; }
+
+.dex-stats {
+    font-size: 10.5px;
+    font-weight: 800;
+    color: #7a5233;
+    margin-top: 3px;
+}
+
+.dex-desc {
+    font-size: 11.5px;
+    font-weight: 700;
+    line-height: 1.48;
+    color: #362216;
+    margin: 0 0 6px;
+}
+
+.dex-trivia {
+    background: #fff9db;
+    border: 1.5px solid #e6c24c;
+    border-radius: 9px;
+    padding: 6px 8px;
+    font-size: 11px;
+    font-weight: 700;
+    line-height: 1.45;
+    color: #5c4314;
+}
+
+.dex-trivia-lbl {
+    font-weight: 900;
+    color: #c27803;
+    margin-right: 4px;
 }

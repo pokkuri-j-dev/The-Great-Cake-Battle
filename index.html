@@ -62,11 +62,11 @@
             <div class="tool-row">
                 <button class="tool-btn" data-tool="sticky" id="btn-sticky">
                     <div class="t-top"><span class="t-ico">🏠</span>粘着</div>
-                    <div class="t-cost">¥40・3匹</div>
+                    <div class="t-cost" id="cost-sticky">¥40 0/15</div>
                 </button>
                 <button class="tool-btn" data-tool="poison" id="btn-poison">
                     <div class="t-top"><span class="t-ico">☠️</span>毒餌</div>
-                    <div class="t-cost">¥50・5回</div>
+                    <div class="t-cost" id="cost-poison">¥50 0/15</div>
                 </button>
                 <button class="tool-btn" data-tool="spider" id="btn-spider">
                     <div class="t-top"><span class="t-ico">🕷️</span>軍曹</div>
@@ -83,25 +83,38 @@
         <div id="splash-screen" class="overlay">
             <div class="splash-brand">Pokkuri-J-games</div>
             <div class="splash-presents">PRESENTS</div>
+            <div class="splash-actions">
+                <div class="btn-row">
+                    <button id="splash-sound-on" class="primary-btn splash-btn">🔊 音あり</button>
+                    <button id="splash-sound-off" class="secondary-btn splash-btn">🔇 音なし</button>
+                </div>
+                <div class="splash-hint">画面タップで音ありスタート</div>
+            </div>
         </div>
 
         <!-- 2. タイトル画面 -->
         <div id="title-screen" class="overlay hidden">
-            <div class="title-badge">TOWER DEFENSE × ACTION</div>
-            <h1 class="title-logo">おやつディフェンス！<br>G軍団襲来</h1>
-            <div class="icon-guide">
-                <div>📰 無料・氷結2.5倍・卵破壊</div>
-                <div>💨 逃走＆毒ダメージ(誤爆注意)</div>
-                <div>❄️ 凍結3.2秒(孵化G連鎖粉砕)</div>
-                <div>💣 1W1回一掃(卵・ネズミ無効)</div>
-                <div>🏠 粘着(3匹満杯・迂回G注意)</div>
-                <div>☠️ 毒餌→毒フン連鎖</div>
-                <div>🕷️ 軍曹(上限3・拘束捕食)</div>
-                <div>🪤 ネズミ捕(最大3・古い順消滅)</div>
-            </div>
-            <div class="btn-row">
-                <button id="start-btn" class="primary-btn">START</button>
-                <button id="open-rank-btn" class="secondary-btn">🏆 ランキング</button>
+            <canvas id="title-stage-canvas" aria-hidden="true"></canvas>
+            <div class="title-content">
+                <div class="title-badge">TOWER DEFENSE × ACTION</div>
+                <h1 class="title-logo">おやつディフェンス！<br>G軍団襲来</h1>
+                <div class="icon-guide">
+                    <div>📰 無料・氷結2.5倍・卵破壊</div>
+                    <div>💨 逃走＆毒ダメージ(誤爆注意)</div>
+                    <div>❄️ 凍結3.2秒(孵化G連鎖粉砕)</div>
+                    <div>💣 1W1回一掃(卵・ネズミ無効)</div>
+                    <div>🏠 粘着(上限15・3匹満杯)</div>
+                    <div>☠️ 毒餌(上限15・毒フン連鎖)</div>
+                    <div>🕷️ 軍曹(上限3・拘束捕食)</div>
+                    <div>🪤 ネズミ捕(最大3・古い順消滅)</div>
+                </div>
+                <div class="btn-row">
+                    <button id="start-btn" class="primary-btn">START</button>
+                </div>
+                <div class="btn-row title-sub-btns">
+                    <button id="open-rank-btn" class="secondary-btn">🏆 ランキング</button>
+                    <button id="open-dex-btn" class="secondary-btn">📖 害虫図鑑</button>
+                </div>
             </div>
             <div class="copyright">© 2026 Pokkuri-J-games</div>
         </div>
@@ -115,6 +128,23 @@
             <div class="btn-row">
                 <button id="rank-start-btn" class="primary-btn">START</button>
                 <button id="rank-back-btn" class="secondary-btn">戻る</button>
+            </div>
+        </div>
+
+        <!-- 3.5. 害虫図鑑画面 -->
+        <div id="dex-screen" class="overlay hidden">
+            <div class="dex-card">
+                <h2 class="dex-title">📖 害虫図鑑</h2>
+                <div class="dex-tabs" id="dex-tabs">
+                    <button class="dex-tab active" data-cat="all">すべて(9)</button>
+                    <button class="dex-tab" data-cat="roach">ゴキブリ(6)</button>
+                    <button class="dex-tab" data-cat="mouse">ネズミ(2)</button>
+                    <button class="dex-tab" data-cat="ally">味方(1)</button>
+                </div>
+                <div class="dex-list" id="dex-list"></div>
+            </div>
+            <div class="btn-row">
+                <button id="dex-back-btn" class="secondary-btn">タイトルへ戻る</button>
             </div>
         </div>
 

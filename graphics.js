@@ -65,18 +65,21 @@ window.OYATSU_GRAPHICS = (() => {
         ctx.translate(CAKE.x, CAKE.y);
 
         // おやつ危険エリア
-        ctx.save();
-        ctx.strokeStyle = 'rgba(255, 71, 87, 0.45)';
-        ctx.fillStyle = 'rgba(255, 71, 87, 0.06)';
-        ctx.lineWidth = 2;
-        ctx.setLineDash([6, 6]);
-        ctx.beginPath(); ctx.arc(0, 0, CAKE.dangerRadius, 0, Math.PI * 2);
-        ctx.fill(); ctx.stroke();
-        ctx.restore();
+        if (CAKE.dangerRadius > 0) {
+            ctx.save();
+            ctx.strokeStyle = 'rgba(255, 71, 87, 0.45)';
+            ctx.fillStyle = 'rgba(255, 71, 87, 0.06)';
+            ctx.lineWidth = 2;
+            ctx.setLineDash([6, 6]);
+            ctx.beginPath(); ctx.arc(0, 0, CAKE.dangerRadius, 0, Math.PI * 2);
+            ctx.fill(); ctx.stroke();
+            ctx.restore();
+        }
 
         const cakeImg = getImg('cake');
-        if (cakeImg) {
-            const size = (CAKE.radius + 9) * 2;
+        if (cakeImg && CAKE.hp > 0) {
+            const hpRatio = Math.max(0.2, Math.min(1, CAKE.hp / (CAKE.maxHp || 100)));
+            const size = (CAKE.radius + 9) * 2 * (0.78 + 0.22 * hpRatio);
             ctx.save();
             if (CAKE.hitFlash > 0) ctx.globalAlpha = 0.72;
             ctx.drawImage(cakeImg, -size / 2, -size / 2, size, size);
@@ -96,6 +99,24 @@ window.OYATSU_GRAPHICS = (() => {
         ctx.fill(); ctx.stroke();
         ctx.strokeStyle = 'rgba(200, 180, 160, 0.45)'; ctx.lineWidth = 1.5;
         ctx.beginPath(); ctx.arc(0, 0, CAKE.radius - 2, 0, Math.PI * 2); ctx.stroke();
+
+        // 食べきられたときは食べかすだけのお皿を描画
+        if (CAKE.hp <= 0) {
+            ctx.fillStyle = '#e6c28b';
+            [[-12, 6, 3], [8, -7, 2.5], [14, 10, 3.2], [-6, -11, 2.2], [2, 13, 2.6]].forEach(([cx, cy, cr]) => {
+                ctx.beginPath(); ctx.arc(cx, cy, cr, 0, Math.PI * 2); ctx.fill();
+            });
+            ctx.fillStyle = '#ff8fa3';
+            [[-4, 2, 3.2], [9, 1, 2.4]].forEach(([cx, cy, cr]) => {
+                ctx.beginPath(); ctx.arc(cx, cy, cr, 0, Math.PI * 2); ctx.fill();
+            });
+            ctx.restore();
+            return;
+        }
+
+        const hpRatio = Math.max(0.2, Math.min(1, CAKE.hp / (CAKE.maxHp || 100)));
+        const cakeScale = 0.76 + 0.24 * hpRatio;
+        ctx.scale(cakeScale, cakeScale);
 
         // 大きめショートケーキ本体
         ctx.fillStyle = '#fff5dc'; ctx.strokeStyle = '#d9b382'; ctx.lineWidth = 2.4;
@@ -605,9 +626,24 @@ window.OYATSU_GRAPHICS = (() => {
 
         S.eggs.forEach(egg => drawEgg(ctx, egg));
 
+        // 粘着・毒餌選択中：Gが絶対に通らない上部エリア（ケーキ中心より上）を配置不可ゾーン表示
+        if (mode === 'PLAYING' && (S.selectedTool === 'sticky' || S.selectedTool === 'poison')) {
+            ctx.save();
+            ctx.fillStyle = 'rgba(255, 71, 87, 0.14)';
+            ctx.fillRect(10, 10, W - 20, Math.max(0, CAKE.y - 10));
+            ctx.strokeStyle = 'rgba(255, 71, 87, 0.6)';
+            ctx.lineWidth = 2;
+            ctx.setLineDash([6, 6]);
+            ctx.beginPath();
+            ctx.moveTo(10, CAKE.y);
+            ctx.lineTo(W - 10, CAKE.y);
+            ctx.stroke();
+            ctx.restore();
+        }
+
         // 設置ゴーストプレビュー
         if (mode === 'PLAYING' && S.pointer.inField && ['sticky', 'poison', 'spider', 'mousetrap'].includes(S.selectedTool)) {
-            const ok = S.canPlaceAt(S.pointer.x, S.pointer.y);
+            const ok = S.canPlaceAt(S.pointer.x, S.pointer.y, S.selectedTool);
             ctx.save();
             ctx.translate(S.pointer.x, S.pointer.y);
             ctx.strokeStyle = ok ? '#2ed573' : '#ff4757';
@@ -672,6 +708,8 @@ window.OYATSU_GRAPHICS = (() => {
             ctx.restore();
         });
 
+        drawSprayPuffs(ctx, S.sprayPuffs);
+
         S.particles.forEach(p => {
             ctx.save();
             ctx.globalAlpha = Math.max(0, p.life / p.maxLife);
@@ -726,5 +764,146 @@ window.OYATSU_GRAPHICS = (() => {
         ctx.restore();
     }
 
-    return { loadImages, draw };
+    // 害虫図鑑カード用のミニイラスト描画（ゲーム本体と同じ描画関数を使用）
+    function drawPestIcon(canvas, id) {
+        if (!canvas) return;
+        const w = 68, h = 56;
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        canvas.width = w * dpr;
+        canvas.height = h * dpr;
+        const ctx = canvas.getContext('2d');
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        ctx.clearRect(0, 0, w, h);
+
+        // 木目テーブル風の背景パッチ
+        ctx.fillStyle = '#d8aa76';
+        ctx.fillRect(0, 0, w, h);
+        ctx.strokeStyle = 'rgba(90, 52, 22, 0.22)';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(0, h * 0.5);
+        ctx.lineTo(w, h * 0.5);
+        ctx.stroke();
+
+        const cx = w * 0.48;
+        const cy = h * 0.52;
+        const types = CONFIG.ENEMY_TYPES;
+
+        if (id === 'spider') {
+            ctx.save();
+            ctx.translate(cx + 1, cy);
+            ctx.scale(1.04, 1.04);
+            drawSpider(ctx, { x: 0, y: 0, angle: -0.22, legPhase: 0.7, hp: 100, maxHp: 100, digestTimer: 0, refugeTimer: 0, hitFlash: 0 });
+            ctx.restore();
+        } else if (id === 'mouse_small') {
+            ctx.save();
+            ctx.translate(cx + 5, cy);
+            ctx.scale(1.22, 1.22);
+            drawSmallMouse(ctx, { x: 0, y: 0, angle: -0.15, legPhase: 1.1 });
+            ctx.restore();
+        } else if (id === 'mouse_big') {
+            ctx.save();
+            ctx.translate(cx + 8, cy);
+            ctx.scale(0.82, 0.82);
+            drawBigMouse(ctx, { x: 0, y: 0, angle: -0.15, legPhase: 0.9, phase: 'CHARGE' });
+            ctx.restore();
+        } else if (id === 'buff') {
+            drawCockroach(ctx, cx - 2, cy, -0.22, 1.12, '#9b1c1c', '#3b0707', 1.2, { type: 'normal', buffed: true });
+        } else if (types[id]) {
+            const t = types[id];
+            const previewScale = id === 'baby' ? 0.9 : (id === 'yoroi' ? 1.18 : 1.04);
+            drawCockroach(ctx, cx - 2, cy, -0.22, previewScale, t.color1, t.color2, 0.85, {
+                type: id,
+                armor: !!t.armor,
+                domino: !!t.domino
+            });
+        }
+    }
+
+    function drawSprayPuffs(ctx, sprayPuffs) {
+        (sprayPuffs || []).forEach(pf => {
+            const p = Math.max(0, Math.min(1, pf.life / pf.maxLife));
+            const spread = 1 - p;
+            const isFreeze = pf.kind === 'freeze';
+            ctx.save();
+            ctx.translate(pf.x, pf.y);
+            ctx.rotate(pf.ang);
+            ctx.globalAlpha = p * 0.78;
+
+            // 霧の扇形クラウド（スプレー＝クリーム白 / 冷却＝氷ブルー）
+            const grad = ctx.createRadialGradient(18, 0, 4, 34, 0, 54 + spread * 18);
+            if (isFreeze) {
+                grad.addColorStop(0, 'rgba(185, 245, 255, 0.96)');
+                grad.addColorStop(0.55, 'rgba(112, 185, 255, 0.62)');
+                grad.addColorStop(1, 'rgba(130, 225, 255, 0)');
+            } else {
+                grad.addColorStop(0, 'rgba(255, 252, 235, 0.94)');
+                grad.addColorStop(0.55, 'rgba(240, 248, 255, 0.58)');
+                grad.addColorStop(1, 'rgba(255, 255, 255, 0)');
+            }
+            ctx.fillStyle = grad;
+            ctx.beginPath();
+            ctx.moveTo(0, 0);
+            ctx.arc(0, 0, 62 + spread * 22, -0.48, 0.48);
+            ctx.closePath();
+            ctx.fill();
+
+            // ミニスプレー缶シルエット（スプレー＝赤 / 冷却＝水色）
+            ctx.globalAlpha = Math.min(1, p * 1.4);
+            ctx.fillStyle = isFreeze ? '#2e9df7' : '#e74c3c';
+            ctx.strokeStyle = '#fff';
+            ctx.lineWidth = 1.6;
+            ctx.beginPath();
+            ctx.roundRect(-24, -8, 18, 16, 4);
+            ctx.fill(); ctx.stroke();
+            ctx.fillStyle = '#f5f6fa';
+            ctx.fillRect(-6, -4, 6, 8);
+            ctx.restore();
+        });
+    }
+
+    // タイトル画面専用の透過ステージ描画（中央UIの周りをクモ2匹・G最大4匹・ネズミ2種・毒餌・スプレー/冷却が動き回る）
+    function drawTitleStage(ctx, S) {
+        if (!ctx || !S) return;
+        ctx.clearRect(0, 0, S.W, S.H);
+
+        (S.traps || []).forEach(t => drawTrap(ctx, t, null));
+
+        (S.enemies || []).forEach(e => {
+            drawCockroach(ctx, e.x, e.y, e.angle, e.scale, e.color1, e.color2, e.legPhase, {
+                type: e.type,
+                hit: e.hitFlash > 0,
+                frozen: e.freezeTimer > 0,
+                poisoned: !!e.poisoned,
+                armor: e.armor,
+                domino: e.domino
+            });
+        });
+
+        (S.smallMice || []).forEach(m => drawSmallMouse(ctx, m));
+        (S.bigMice || []).forEach(m => drawBigMouse(ctx, m));
+        (S.spiders || []).forEach(sp => drawSpider(ctx, sp));
+        drawSprayPuffs(ctx, S.sprayPuffs);
+
+        (S.particles || []).forEach(p => {
+            ctx.save();
+            ctx.globalAlpha = Math.max(0, p.life / p.maxLife);
+            ctx.fillStyle = p.color;
+            ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2); ctx.fill();
+            ctx.restore();
+        });
+
+        (S.popups || []).forEach(pop => {
+            ctx.save();
+            ctx.globalAlpha = Math.max(0, pop.life);
+            ctx.font = `900 ${pop.size}px sans-serif`; ctx.textAlign = 'center';
+            ctx.lineWidth = 3.5; ctx.strokeStyle = '#1b0f08';
+            ctx.strokeText(pop.text, pop.x, pop.y);
+            ctx.fillStyle = pop.color;
+            ctx.fillText(pop.text, pop.x, pop.y);
+            ctx.restore();
+        });
+    }
+
+    return { loadImages, draw, drawPestIcon, drawTitleStage };
 })();
