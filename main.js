@@ -2048,7 +2048,7 @@
                     triggerShake(0.22, 8);
                     traps.splice(tIdx, 1);
                     smallMice.splice(i, 1);
-                    gold += 60; score += 350; kills++; stats.mouseSmall++;
+                    gold += 60; score += 100; kills++; stats.mouseSmall++;
                     addPopup(t.x, t.y - 18, 'バチン! +¥60', '#ffe066', 16);
                     spawnParticles(t.x, t.y, '#dfe6e9', 12, 100, 4);
                     updateHUD();
@@ -2134,7 +2134,7 @@
                     triggerFlash('#ffe066', 0.35);
                     traps.splice(tIdx, 1);
                     bigMice.splice(i, 1);
-                    gold += 100; score += 800; kills++; stats.mouseBig++;
+                    gold += 100; score += 250; kills++; stats.mouseBig++;
                     addPopup(t.x, t.y - 20, 'ドブネズミ撃破! +¥100', '#ffe066', 17);
                     spawnParticles(t.x, t.y, '#ffeaa7', 16, 120, 5);
                     updateHUD();
