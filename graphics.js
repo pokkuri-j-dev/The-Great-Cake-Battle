@@ -1067,6 +1067,38 @@ window.OYATSU_GRAPHICS = (() => {
         }
     }
 
+    // 図鑑サムネイル用の単一オフスクリーンCanvas＆DataURLキャッシュ（DOMに余計な<canvas>を増やさない）
+    let offscreenThumbCanvas = null;
+    const iconDataUrlCache = {};
+
+    function getOffscreenThumbCanvas() {
+        if (!offscreenThumbCanvas) {
+            offscreenThumbCanvas = document.createElement('canvas');
+        }
+        return offscreenThumbCanvas;
+    }
+
+    function getPestIconDataUrl(id) {
+        const key = 'pest_' + id;
+        if (iconDataUrlCache[key]) return iconDataUrlCache[key];
+        const cvs = getOffscreenThumbCanvas();
+        drawPestIcon(cvs, id);
+        const url = cvs.toDataURL('image/png');
+        iconDataUrlCache[key] = url;
+        return url;
+    }
+
+    function getSpeciesIconDataUrl(species, discovered) {
+        if (!species) return '';
+        const key = 'sp_' + species.id + '_' + (discovered ? '1' : '0');
+        if (iconDataUrlCache[key]) return iconDataUrlCache[key];
+        const cvs = getOffscreenThumbCanvas();
+        drawSpeciesIcon(cvs, species, discovered);
+        const url = cvs.toDataURL('image/png');
+        iconDataUrlCache[key] = url;
+        return url;
+    }
+
     function drawSprayPuffs(ctx, sprayPuffs) {
         (sprayPuffs || []).forEach(pf => {
             const p = Math.max(0, Math.min(1, pf.life / pf.maxLife));
@@ -1152,5 +1184,5 @@ window.OYATSU_GRAPHICS = (() => {
         });
     }
 
-    return { loadImages, draw, drawPestIcon, drawSpeciesIcon, drawTitleStage };
+    return { loadImages, draw, drawPestIcon, drawSpeciesIcon, getPestIconDataUrl, getSpeciesIconDataUrl, drawTitleStage };
 })();

@@ -88,25 +88,185 @@
     const IS_DEV = IS_LOCAL_HOST && new URLSearchParams(window.location.search).get('dev') === '1';
 
     // ==========================================
-    // localStorage 図鑑撃破データ管理（既存RANK/NAMEとは独立キー）
+    // IndexedDB セーブ管理（PLiCyクラウドセーブ対応・既存localStorageから自動移行・障害時フォールバック）
     // ==========================================
-    function loadDex() {
-        try {
-            const raw = localStorage.getItem(CONFIG.DEX_KEY);
-            if (raw) {
-                const parsed = JSON.parse(raw);
-                if (parsed && typeof parsed === 'object') return parsed;
-            }
-        } catch (e) {}
-        return {};
+    const DB_NAME = 'oyatsu_defense_db';
+    const DB_STORE = 'kv';
+    let idbConn = null;
+    let idbReady = false;
+    let idbFailed = false;
+    const pendingIdbWrites = {};
+
+    function lsReadRaw(key) {
+        try { return localStorage.getItem(key); } catch (e) { return null; }
     }
 
-    let dexData = loadDex();
+    function lsReadJson(key, fallback) {
+        const raw = lsReadRaw(key);
+        if (raw === null) return { exists: false, value: fallback };
+        try {
+            const parsed = JSON.parse(raw);
+            return { exists: true, value: parsed };
+        } catch (e) {
+            return { exists: false, value: fallback };
+        }
+    }
+
+    function lsWriteFallback(key, value) {
+        try {
+            const str = (typeof value === 'string') ? value : JSON.stringify(value);
+            localStorage.setItem(key, str);
+        } catch (e) {}
+    }
+
+    function openSaveDB() {
+        return new Promise((resolve) => {
+            try {
+                if (typeof indexedDB === 'undefined' || !indexedDB) {
+                    idbFailed = true;
+                    resolve(null);
+                    return;
+                }
+                const req = indexedDB.open(DB_NAME, 1);
+                req.onupgradeneeded = (ev) => {
+                    const db = ev.target.result;
+                    if (!db.objectStoreNames.contains(DB_STORE)) {
+                        db.createObjectStore(DB_STORE);
+                    }
+                };
+                req.onsuccess = (ev) => {
+                    idbConn = ev.target.result;
+                    idbReady = true;
+                    resolve(idbConn);
+                };
+                req.onerror = () => {
+                    idbFailed = true;
+                    resolve(null);
+                };
+                req.onblocked = () => {
+                    idbFailed = true;
+                    resolve(null);
+                };
+            } catch (e) {
+                idbFailed = true;
+                resolve(null);
+            }
+        });
+    }
+
+    function idbGet(db, key) {
+        return new Promise((resolve, reject) => {
+            try {
+                const tx = db.transaction(DB_STORE, 'readonly');
+                const req = tx.objectStore(DB_STORE).get(key);
+                req.onsuccess = () => resolve(req.result);
+                req.onerror = () => reject(req.error);
+            } catch (e) {
+                reject(e);
+            }
+        });
+    }
+
+    function idbPut(db, key, value) {
+        return new Promise((resolve, reject) => {
+            try {
+                const tx = db.transaction(DB_STORE, 'readwrite');
+                const req = tx.objectStore(DB_STORE).put(value, key);
+                tx.oncomplete = () => resolve(true);
+                tx.onerror = () => reject(tx.error || req.error);
+                tx.onabort = () => reject(tx.error || new Error('idb abort'));
+            } catch (e) {
+                reject(e);
+            }
+        });
+    }
+
+    function persistSave(key, value) {
+        if (idbReady && idbConn) {
+            idbPut(idbConn, key, value).catch(() => {
+                idbFailed = true;
+                lsWriteFallback(key, value);
+            });
+        } else if (idbFailed) {
+            lsWriteFallback(key, value);
+        } else {
+            pendingIdbWrites[key] = value;
+        }
+    }
+
+    // 同期参照用インメモリキャッシュ（IndexedDB読み込み完了前の数msも安全に動作）
+    const initDexLs = lsReadJson(CONFIG.DEX_KEY, {});
+    const initRankLs = lsReadJson(CONFIG.RANK_KEY, []);
+    const initNameRaw = lsReadRaw(CONFIG.NAME_KEY);
+
+    let dexData = (initDexLs.value && typeof initDexLs.value === 'object' && !Array.isArray(initDexLs.value)) ? initDexLs.value : {};
+    let rankList = Array.isArray(initRankLs.value) ? initRankLs.value.slice(0, 10) : [];
+    let lastPlayerName = typeof initNameRaw === 'string' ? initNameRaw : '';
+
+    async function initSaveStorage() {
+        const db = await openSaveDB();
+        if (!db) {
+            Object.keys(pendingIdbWrites).forEach(k => {
+                lsWriteFallback(k, pendingIdbWrites[k]);
+                delete pendingIdbWrites[k];
+            });
+            return;
+        }
+
+        // 1. 図鑑データ（IDB優先、IDBが空でlocalStorageに既存データがあれば自動移行）
+        try {
+            if (CONFIG.DEX_KEY in pendingIdbWrites) {
+                await idbPut(db, CONFIG.DEX_KEY, pendingIdbWrites[CONFIG.DEX_KEY]);
+                delete pendingIdbWrites[CONFIG.DEX_KEY];
+            } else {
+                const v = await idbGet(db, CONFIG.DEX_KEY);
+                if (v !== undefined && v && typeof v === 'object' && !Array.isArray(v)) {
+                    dexData = v;
+                } else if (initDexLs.exists && initDexLs.value && typeof initDexLs.value === 'object') {
+                    dexData = initDexLs.value;
+                    await idbPut(db, CONFIG.DEX_KEY, dexData);
+                }
+            }
+        } catch (e) {}
+
+        // 2. ランキングデータ
+        try {
+            if (CONFIG.RANK_KEY in pendingIdbWrites) {
+                await idbPut(db, CONFIG.RANK_KEY, pendingIdbWrites[CONFIG.RANK_KEY]);
+                delete pendingIdbWrites[CONFIG.RANK_KEY];
+            } else {
+                const v = await idbGet(db, CONFIG.RANK_KEY);
+                if (v !== undefined && Array.isArray(v)) {
+                    rankList = v.slice(0, 10);
+                } else if (initRankLs.exists && Array.isArray(initRankLs.value)) {
+                    rankList = initRankLs.value.slice(0, 10);
+                    await idbPut(db, CONFIG.RANK_KEY, rankList);
+                }
+            }
+        } catch (e) {}
+
+        // 3. 最後に使ったプレイヤー名
+        try {
+            if (CONFIG.NAME_KEY in pendingIdbWrites) {
+                await idbPut(db, CONFIG.NAME_KEY, pendingIdbWrites[CONFIG.NAME_KEY]);
+                delete pendingIdbWrites[CONFIG.NAME_KEY];
+            } else {
+                const v = await idbGet(db, CONFIG.NAME_KEY);
+                if (typeof v === 'string') {
+                    lastPlayerName = v;
+                } else if (typeof initNameRaw === 'string' && initNameRaw.length > 0) {
+                    lastPlayerName = initNameRaw;
+                    await idbPut(db, CONFIG.NAME_KEY, lastPlayerName);
+                }
+            }
+        } catch (e) {}
+
+        if (mode === 'DEX') renderDex(currentDexTab, currentDexRarity);
+        if (mode === 'RANKING') renderRanking();
+    }
 
     function saveDex() {
-        try {
-            localStorage.setItem(CONFIG.DEX_KEY, JSON.stringify(dexData));
-        } catch (e) {}
+        persistSave(CONFIG.DEX_KEY, dexData);
     }
 
     function isSpeciesSeen(speciesId) {
@@ -172,20 +332,15 @@
     }
 
     // ==========================================
-    // localStorage ランキング管理
+    // ランキング管理（IndexedDB＋localStorageフォールバック）
     // ==========================================
     function loadRanks() {
-        try {
-            const raw = localStorage.getItem(CONFIG.RANK_KEY);
-            if (raw) return JSON.parse(raw);
-        } catch (e) {}
-        return [];
+        return rankList.slice();
     }
 
     function saveRanks(list) {
-        try {
-            localStorage.setItem(CONFIG.RANK_KEY, JSON.stringify(list.slice(0, 10)));
-        } catch (e) {}
+        rankList = list.slice(0, 10);
+        persistSave(CONFIG.RANK_KEY, rankList);
     }
 
     function isRankIn(val) {
@@ -200,7 +355,8 @@
         list.push({ name: (name || 'プレイヤー').slice(0, 8), score: val, wave: wv });
         list.sort((a, b) => b.score - a.score);
         saveRanks(list);
-        try { localStorage.setItem(CONFIG.NAME_KEY, name); } catch (e) {}
+        lastPlayerName = name || '';
+        persistSave(CONFIG.NAME_KEY, lastPlayerName);
     }
 
     function renderRanking() {
@@ -363,9 +519,11 @@
                 const head = document.createElement('div');
                 head.className = 'dex-head';
 
-                const cvs = document.createElement('canvas');
-                cvs.className = 'dex-thumb';
-                head.appendChild(cvs);
+                const thumb = document.createElement('img');
+                thumb.className = 'dex-thumb';
+                thumb.alt = seen ? sp.name : '未発見';
+                thumb.src = Graphics.getSpeciesIconDataUrl(sp, seen);
+                head.appendChild(thumb);
 
                 const meta = document.createElement('div');
                 meta.className = 'dex-meta';
@@ -420,7 +578,6 @@
                 }
 
                 dexListEl.appendChild(card);
-                Graphics.drawSpeciesIcon(cvs, sp, seen);
             });
         } else if (tab === 'weapon') {
             // 2. 武器図鑑（既存武器7種：実用データ＋誕生日のドタバタフレーバー）
@@ -492,9 +649,11 @@
             sgCard.className = 'dex-item rarity-SR';
             const sgHead = document.createElement('div');
             sgHead.className = 'dex-head';
-            const sgCvs = document.createElement('canvas');
-            sgCvs.className = 'dex-thumb';
-            sgHead.appendChild(sgCvs);
+            const sgImg = document.createElement('img');
+            sgImg.className = 'dex-thumb';
+            sgImg.alt = sg.name;
+            sgImg.src = Graphics.getPestIconDataUrl('spider');
+            sgHead.appendChild(sgImg);
 
             const sgMeta = document.createElement('div');
             sgMeta.className = 'dex-meta';
@@ -526,7 +685,6 @@
             sgCard.appendChild(sgCaution);
             sgCard.appendChild(sgFlavor);
             dexListEl.appendChild(sgCard);
-            Graphics.drawPestIcon(sgCvs, 'spider');
 
             if (sp.miceNote && sp.miceNote.length) {
                 const secLbl = document.createElement('div');
@@ -539,9 +697,11 @@
                     mc.className = 'dex-item';
                     const mh = document.createElement('div');
                     mh.className = 'dex-head';
-                    const mCvs = document.createElement('canvas');
-                    mCvs.className = 'dex-thumb';
-                    mh.appendChild(mCvs);
+                    const mImg = document.createElement('img');
+                    mImg.className = 'dex-thumb';
+                    mImg.alt = m.name;
+                    mImg.src = Graphics.getPestIconDataUrl(m.id);
+                    mh.appendChild(mImg);
                     const mm = document.createElement('div');
                     mm.className = 'dex-meta';
                     const mr = document.createElement('div');
@@ -565,7 +725,6 @@
                     mc.appendChild(mh);
                     mc.appendChild(md);
                     dexListEl.appendChild(mc);
-                    Graphics.drawPestIcon(mCvs, m.id);
                 });
             }
         }
@@ -2117,7 +2276,7 @@
                 if (isRankIn(score)) {
                     mode = 'NAME_ENTRY';
                     entryScoreEl.textContent = `${score} pts (WAVE ${wave})`;
-                    try { playerNameInput.value = localStorage.getItem(CONFIG.NAME_KEY) || ''; } catch (e) {}
+                    playerNameInput.value = lastPlayerName || '';
                     hideAllOverlays();
                     nameEntryScreen.classList.remove('hidden');
                 } else {
@@ -2827,6 +2986,7 @@
 
     window.addEventListener('load', () => {
         Graphics.loadImages(CONFIG.ASSETS);
+        initSaveStorage();
         resize();
         updateHUD();
         initDevTools();
