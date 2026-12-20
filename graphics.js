@@ -1,48 +1,24 @@
 /**
- * おやつディフェンス！G軍団襲来 - 描画エンジン
- * v3のCanvas 2D描画を維持しつつ、images/ の画像があれば自動で差し替え表示
+ * おやつディフェンス！G軍団襲来 - 描画エンジン（純Canvas 2Dベクター描画統一）
+ * PNG不使用・shadowBlur不使用の軽量描画で全30種の模様・サイズ・オーラを描き分け
  */
 window.OYATSU_GRAPHICS = (() => {
     const CONFIG = window.OYATSU_CONFIG;
-    const loadedImages = {};
 
-    function loadImages(assetMap) {
-        if (!assetMap) return;
-        Object.keys(assetMap).forEach(key => {
-            const src = assetMap[key];
-            if (!src) return;
-            const img = new Image();
-            img.onload = () => {
-                if (img.naturalWidth > 0) loadedImages[key] = img;
-            };
-            img.onerror = () => {
-                // 画像未配置は正常動作としてベクター描画にフォールバック
-            };
-            img.src = src;
-        });
-    }
-
-    function getImg(key) {
-        const img = loadedImages[key];
-        return (img && img.complete && img.naturalWidth > 0) ? img : null;
-    }
+    // 互換用no-op（PNG読み込みは使用しない）
+    function loadImages() {}
 
     function drawTable(ctx, W, H) {
-        const bgImg = getImg('bg_table');
-        if (bgImg) {
-            ctx.drawImage(bgImg, 0, 0, W, H);
-        } else {
-            ctx.fillStyle = '#c99762';
-            ctx.fillRect(0, 0, W, H);
-            const plankH = 54;
-            for (let y = 0; y < H; y += plankH) {
-                const idx = Math.floor(y / plankH);
-                ctx.fillStyle = idx % 2 === 0 ? '#c99762' : '#be8b55';
-                ctx.fillRect(0, y, W, plankH);
-                ctx.strokeStyle = 'rgba(90, 52, 22, 0.22)';
-                ctx.lineWidth = 1.5;
-                ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke();
-            }
+        ctx.fillStyle = '#c99762';
+        ctx.fillRect(0, 0, W, H);
+        const plankH = 54;
+        for (let y = 0; y < H; y += plankH) {
+            const idx = Math.floor(y / plankH);
+            ctx.fillStyle = idx % 2 === 0 ? '#c99762' : '#be8b55';
+            ctx.fillRect(0, y, W, plankH);
+            ctx.strokeStyle = 'rgba(90, 52, 22, 0.22)';
+            ctx.lineWidth = 1.5;
+            ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke();
         }
 
         // 外周トラック（ハツカネズミ走行レーン）
@@ -74,18 +50,6 @@ window.OYATSU_GRAPHICS = (() => {
             ctx.beginPath(); ctx.arc(0, 0, CAKE.dangerRadius, 0, Math.PI * 2);
             ctx.fill(); ctx.stroke();
             ctx.restore();
-        }
-
-        const cakeImg = getImg('cake');
-        if (cakeImg && CAKE.hp > 0) {
-            const hpRatio = Math.max(0.2, Math.min(1, CAKE.hp / (CAKE.maxHp || 100)));
-            const size = (CAKE.radius + 9) * 2 * (0.78 + 0.22 * hpRatio);
-            ctx.save();
-            if (CAKE.hitFlash > 0) ctx.globalAlpha = 0.72;
-            ctx.drawImage(cakeImg, -size / 2, -size / 2, size, size);
-            ctx.restore();
-            ctx.restore();
-            return;
         }
 
         // 皿の落ち影
@@ -201,19 +165,10 @@ window.OYATSU_GRAPHICS = (() => {
         ctx.translate(egg.x + ox, egg.y + oy);
 
         const blink = danger && Math.floor(performance.now() / 130) % 2 === 0;
-        const eggImg = getImg('egg');
-        if (eggImg) {
-            ctx.drawImage(eggImg, -14, -10, 28, 20);
-            if (blink) {
-                ctx.fillStyle = 'rgba(255, 71, 87, 0.45)';
-                ctx.beginPath(); ctx.arc(0, 0, 12, 0, Math.PI * 2); ctx.fill();
-            }
-        } else {
-            ctx.fillStyle = egg.hitFlash > 0 ? '#fff' : (blink ? '#ff4757' : '#8e441e');
-            ctx.strokeStyle = '#3d1c0a'; ctx.lineWidth = 2;
-            ctx.beginPath(); ctx.roundRect(-11, -7, 22, 14, 6);
-            ctx.fill(); ctx.stroke();
-        }
+        ctx.fillStyle = egg.hitFlash > 0 ? '#fff' : (blink ? '#ff4757' : '#8e441e');
+        ctx.strokeStyle = '#3d1c0a'; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.roundRect(-11, -7, 22, 14, 6);
+        ctx.fill(); ctx.stroke();
 
         const prog = 1 - Math.max(0, egg.timer / CONFIG.EGG_HATCH_TIME);
         ctx.strokeStyle = 'rgba(0,0,0,0.45)'; ctx.lineWidth = 3;
@@ -228,15 +183,10 @@ window.OYATSU_GRAPHICS = (() => {
         ctx.translate(t.x, t.y);
         if (t.type === 'sticky') {
             const full = t.count >= t.max;
-            const img = getImg('sticky');
-            if (img) {
-                ctx.drawImage(img, -23, -17, 46, 34);
-            } else {
-                ctx.fillStyle = full ? '#ff7675' : '#ffeaa7';
-                ctx.strokeStyle = '#d63031'; ctx.lineWidth = 2.5;
-                ctx.beginPath(); ctx.roundRect(-21, -15, 42, 30, 6);
-                ctx.fill(); ctx.stroke();
-            }
+            ctx.fillStyle = full ? '#ff7675' : '#ffeaa7';
+            ctx.strokeStyle = '#d63031'; ctx.lineWidth = 2.5;
+            ctx.beginPath(); ctx.roundRect(-21, -15, 42, 30, 6);
+            ctx.fill(); ctx.stroke();
             ctx.fillStyle = full ? '#fff' : '#d63031';
             ctx.strokeStyle = full ? '#b83227' : 'rgba(255,255,255,0.8)';
             ctx.lineWidth = 2.5;
@@ -244,31 +194,21 @@ window.OYATSU_GRAPHICS = (() => {
             ctx.strokeText(full ? '満杯' : `${t.count}/${t.max}`, 0, 4);
             ctx.fillText(full ? '満杯' : `${t.count}/${t.max}`, 0, 4);
         } else if (t.type === 'poison') {
-            const img = getImg('poison');
-            if (img) {
-                ctx.drawImage(img, -18, -18, 36, 36);
-            } else {
-                ctx.fillStyle = '#2d3436'; ctx.strokeStyle = '#d980fa'; ctx.lineWidth = 2.5;
-                ctx.beginPath(); ctx.arc(0, 0, 16, 0, Math.PI * 2);
-                ctx.fill(); ctx.stroke();
-                ctx.fillStyle = '#d980fa';
-                ctx.font = '900 12px sans-serif'; ctx.textAlign = 'center';
-                ctx.fillText('☠', 0, 4);
-            }
+            ctx.fillStyle = '#2d3436'; ctx.strokeStyle = '#d980fa'; ctx.lineWidth = 2.5;
+            ctx.beginPath(); ctx.arc(0, 0, 16, 0, Math.PI * 2);
+            ctx.fill(); ctx.stroke();
+            ctx.fillStyle = '#d980fa';
+            ctx.font = '900 12px sans-serif'; ctx.textAlign = 'center';
+            ctx.fillText('☠', 0, 4);
         } else if (t.type === 'mousetrap') {
             const isOldest = (t === oldestMouseTrap);
-            const img = getImg('mousetrap');
-            if (img) {
-                ctx.drawImage(img, -21, -15, 42, 30);
-            } else {
-                ctx.fillStyle = '#d4a373'; ctx.strokeStyle = isOldest ? '#ff4757' : '#5c3d28'; ctx.lineWidth = isOldest ? 2.5 : 2;
-                ctx.beginPath(); ctx.roundRect(-19, -12, 38, 24, 4);
-                ctx.fill(); ctx.stroke();
-                ctx.strokeStyle = '#636e72'; ctx.lineWidth = 2.5;
-                ctx.strokeRect(-12, -8, 16, 16);
-                ctx.fillStyle = '#ffe066';
-                ctx.beginPath(); ctx.arc(9, 0, 5, 0, Math.PI * 2); ctx.fill();
-            }
+            ctx.fillStyle = '#d4a373'; ctx.strokeStyle = isOldest ? '#ff4757' : '#5c3d28'; ctx.lineWidth = isOldest ? 2.5 : 2;
+            ctx.beginPath(); ctx.roundRect(-19, -12, 38, 24, 4);
+            ctx.fill(); ctx.stroke();
+            ctx.strokeStyle = '#636e72'; ctx.lineWidth = 2.5;
+            ctx.strokeRect(-12, -8, 16, 16);
+            ctx.fillStyle = '#ffe066';
+            ctx.beginPath(); ctx.arc(9, 0, 5, 0, Math.PI * 2); ctx.fill();
             if (isOldest) {
                 ctx.strokeStyle = '#ff4757'; ctx.lineWidth = 2;
                 ctx.setLineDash([4, 3]);
@@ -288,68 +228,62 @@ window.OYATSU_GRAPHICS = (() => {
         ctx.save();
         ctx.translate(sp.x, sp.y);
         ctx.rotate(sp.angle);
-        const img = getImg('spider');
-        if (img) {
-            if (sp.refugeTimer > 0) ctx.globalAlpha = 0.55;
-            ctx.drawImage(img, -26, -26, 52, 52);
-        } else {
-            const w = Math.sin(sp.legPhase) * 4;
-            const isRefuge = sp.refugeTimer > 0;
-            const legBase = sp.hitFlash > 0 ? '#ff7675' : (isRefuge ? '#b2bec3' : '#aeb6bf');
-            const legBand = sp.hitFlash > 0 ? '#c0392b' : (isRefuge ? '#7f8c8d' : '#2f3640');
+        const w = Math.sin(sp.legPhase) * 4;
+        const isRefuge = sp.refugeTimer > 0;
+        const legBase = sp.hitFlash > 0 ? '#ff7675' : (isRefuge ? '#b2bec3' : '#aeb6bf');
+        const legBand = sp.hitFlash > 0 ? '#c0392b' : (isRefuge ? '#7f8c8d' : '#2f3640');
 
-            ctx.lineCap = 'round';
-            [-2.25, -1.55, -0.92, -0.42, 0.42, 0.92, 1.55, 2.25].forEach((a, idx) => {
-                const lw = (idx % 2 === 0 ? w : -w) * 0.04;
-                const mx = Math.cos(a + lw) * 13;
-                const my = Math.sin(a + lw) * 13;
-                const ex = Math.cos(a + lw * 1.4) * 23;
-                const ey = Math.sin(a + lw * 1.4) * 23;
+        ctx.lineCap = 'round';
+        [-2.25, -1.55, -0.92, -0.42, 0.42, 0.92, 1.55, 2.25].forEach((a, idx) => {
+            const lw = (idx % 2 === 0 ? w : -w) * 0.04;
+            const mx = Math.cos(a + lw) * 13;
+            const my = Math.sin(a + lw) * 13;
+            const ex = Math.cos(a + lw * 1.4) * 23;
+            const ey = Math.sin(a + lw * 1.4) * 23;
 
-                ctx.strokeStyle = legBase;
-                ctx.lineWidth = 2.6;
-                ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(mx, my); ctx.lineTo(ex, ey); ctx.stroke();
+            ctx.strokeStyle = legBase;
+            ctx.lineWidth = 2.6;
+            ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(mx, my); ctx.lineTo(ex, ey); ctx.stroke();
 
-                ctx.strokeStyle = legBand;
-                ctx.lineWidth = 2.4;
-                ctx.beginPath();
-                ctx.moveTo(mx * 0.55, my * 0.55); ctx.lineTo(mx * 0.85, my * 0.85);
-                ctx.moveTo(mx + (ex - mx) * 0.45, my + (ey - my) * 0.45);
-                ctx.lineTo(mx + (ex - mx) * 0.78, my + (ey - my) * 0.78);
-                ctx.stroke();
-            });
+            ctx.strokeStyle = legBand;
+            ctx.lineWidth = 2.4;
+            ctx.beginPath();
+            ctx.moveTo(mx * 0.55, my * 0.55); ctx.lineTo(mx * 0.85, my * 0.85);
+            ctx.moveTo(mx + (ex - mx) * 0.45, my + (ey - my) * 0.45);
+            ctx.lineTo(mx + (ex - mx) * 0.78, my + (ey - my) * 0.78);
+            ctx.stroke();
+        });
 
-            ctx.fillStyle = sp.hitFlash > 0 ? '#ffcccc' : (isRefuge ? '#b2bec3' : '#95a0a8');
-            ctx.strokeStyle = '#2f3640';
-            ctx.lineWidth = 1.6;
-            ctx.beginPath(); ctx.ellipse(-7, 0, 9.5, 7, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = sp.hitFlash > 0 ? '#ffcccc' : (isRefuge ? '#b2bec3' : '#95a0a8');
+        ctx.strokeStyle = '#2f3640';
+        ctx.lineWidth = 1.6;
+        ctx.beginPath(); ctx.ellipse(-7, 0, 9.5, 7, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
 
-            ctx.strokeStyle = '#ffffff';
-            ctx.lineWidth = 1.8;
-            ctx.lineJoin = 'round';
-            [-9.5, -5.5].forEach(ox => {
-                ctx.beginPath();
-                ctx.moveTo(ox - 2.5, -3.5);
-                ctx.lineTo(ox + 1.5, 0);
-                ctx.lineTo(ox - 2.5, 3.5);
-                ctx.stroke();
-            });
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 1.8;
+        ctx.lineJoin = 'round';
+        [-9.5, -5.5].forEach(ox => {
+            ctx.beginPath();
+            ctx.moveTo(ox - 2.5, -3.5);
+            ctx.lineTo(ox + 1.5, 0);
+            ctx.lineTo(ox - 2.5, 3.5);
+            ctx.stroke();
+        });
 
-            ctx.fillStyle = sp.hitFlash > 0 ? '#ffcccc' : '#747d8c';
-            ctx.beginPath(); ctx.arc(5, 0, 6.5, 0, Math.PI * 2); ctx.fill();
-            ctx.strokeStyle = '#f5f6fa';
-            ctx.lineWidth = 1.8;
-            ctx.beginPath(); ctx.moveTo(10.5, -3.2); ctx.lineTo(10.5, 3.2); ctx.stroke();
+        ctx.fillStyle = sp.hitFlash > 0 ? '#ffcccc' : '#747d8c';
+        ctx.beginPath(); ctx.arc(5, 0, 6.5, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = '#f5f6fa';
+        ctx.lineWidth = 1.8;
+        ctx.beginPath(); ctx.moveTo(10.5, -3.2); ctx.lineTo(10.5, 3.2); ctx.stroke();
 
-            ctx.fillStyle = sp.hitFlash > 0 ? '#ff7675' : '#4a6b35';
-            ctx.strokeStyle = '#1e2f14';
-            ctx.lineWidth = 1.5;
-            ctx.beginPath(); ctx.ellipse(4.5, 0, 6.2, 7.2, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-            ctx.fillStyle = '#334d23';
-            ctx.beginPath(); ctx.ellipse(8.8, 0, 2.5, 5.2, 0, -Math.PI / 2, Math.PI / 2); ctx.fill();
-            ctx.fillStyle = '#ffe066';
-            ctx.beginPath(); ctx.arc(4.2, 0, 1.8, 0, Math.PI * 2); ctx.fill();
-        }
+        ctx.fillStyle = sp.hitFlash > 0 ? '#ff7675' : '#4a6b35';
+        ctx.strokeStyle = '#1e2f14';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath(); ctx.ellipse(4.5, 0, 6.2, 7.2, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#334d23';
+        ctx.beginPath(); ctx.ellipse(8.8, 0, 2.5, 5.2, 0, -Math.PI / 2, Math.PI / 2); ctx.fill();
+        ctx.fillStyle = '#ffe066';
+        ctx.beginPath(); ctx.arc(4.2, 0, 1.8, 0, Math.PI * 2); ctx.fill();
         ctx.restore();
 
         if (sp.digestTimer > 0) {
@@ -367,12 +301,6 @@ window.OYATSU_GRAPHICS = (() => {
         ctx.save();
         ctx.translate(m.x, m.y);
         ctx.rotate(m.angle);
-        const img = getImg('mouse_small');
-        if (img) {
-            ctx.drawImage(img, -20, -14, 40, 28);
-            ctx.restore();
-            return;
-        }
         const wag = Math.sin(m.legPhase * 0.7) * 5;
         ctx.strokeStyle = '#ff9ff3'; ctx.lineWidth = 2;
         ctx.beginPath(); ctx.moveTo(-12, 0); ctx.quadraticCurveTo(-20, wag, -28, -wag * 0.5); ctx.stroke();
@@ -413,12 +341,6 @@ window.OYATSU_GRAPHICS = (() => {
         ctx.save();
         ctx.translate(m.x, m.y);
         ctx.rotate(m.angle);
-        const img = getImg('mouse_big');
-        if (img) {
-            ctx.drawImage(img, -34, -22, 68, 44);
-            ctx.restore();
-            return;
-        }
         const wag = Math.sin(m.legPhase * 0.8) * 8;
         ctx.strokeStyle = '#b38888'; ctx.lineWidth = 4;
         ctx.beginPath(); ctx.moveTo(-20, 0); ctx.quadraticCurveTo(-34, wag, -46, -wag * 0.6); ctx.stroke();
@@ -434,18 +356,200 @@ window.OYATSU_GRAPHICS = (() => {
         ctx.restore();
     }
 
+    // 軽量レア度オーラ描画（shadowBlur不使用・半透明楕円と細いリングのみ）
+    function drawRarityAura(ctx, rarity, pattern, now) {
+        if (rarity === 'R') {
+            const p = 1 + Math.sin(now * 0.006) * 0.07;
+            ctx.fillStyle = 'rgba(192, 214, 228, 0.22)';
+            ctx.beginPath(); ctx.ellipse(0, 0, 23 * p, 15.5 * p, 0, 0, Math.PI * 2); ctx.fill();
+            ctx.fillStyle = 'rgba(225, 240, 252, 0.32)';
+            ctx.beginPath(); ctx.ellipse(0, 0, 18.5 * p, 12.2 * p, 0, 0, Math.PI * 2); ctx.fill();
+            ctx.strokeStyle = 'rgba(210, 232, 248, 0.52)';
+            ctx.lineWidth = 1.2;
+            ctx.beginPath(); ctx.ellipse(0, 0, 21 * p, 14 * p, 0, 0, Math.PI * 2); ctx.stroke();
+        } else if (rarity === 'SR') {
+            const p = 1 + Math.sin(now * 0.008) * 0.1;
+            ctx.fillStyle = 'rgba(255, 215, 0, 0.22)';
+            ctx.beginPath(); ctx.ellipse(0, 0, 25 * p, 17 * p, 0, 0, Math.PI * 2); ctx.fill();
+            ctx.fillStyle = 'rgba(255, 238, 120, 0.36)';
+            ctx.beginPath(); ctx.ellipse(0, 0, 19.5 * p, 13 * p, 0, 0, Math.PI * 2); ctx.fill();
+            ctx.strokeStyle = 'rgba(255, 215, 0, 0.72)';
+            ctx.lineWidth = 1.6;
+            ctx.beginPath(); ctx.ellipse(0, 0, 22.5 * p, 15 * p, 0, 0, Math.PI * 2); ctx.stroke();
+        } else if (rarity === 'SSR') {
+            const hue = (now * 0.24) % 360;
+            const hue2 = (hue + 115) % 360;
+            const p = 1 + Math.sin(now * 0.01) * 0.11;
+            ctx.fillStyle = `hsla(${hue}, 95%, 60%, 0.24)`;
+            ctx.beginPath(); ctx.ellipse(0, 0, 27 * p, 18.5 * p, 0, 0, Math.PI * 2); ctx.fill();
+            ctx.fillStyle = `hsla(${hue2}, 95%, 68%, 0.32)`;
+            ctx.beginPath(); ctx.ellipse(0, 0, 21 * p, 14.2 * p, 0, 0, Math.PI * 2); ctx.fill();
+            ctx.strokeStyle = `hsla(${(hue + 210) % 360}, 100%, 76%, 0.78)`;
+            ctx.lineWidth = 1.8;
+            ctx.beginPath(); ctx.ellipse(0, 0, 24 * p, 16 * p, 0, 0, Math.PI * 2); ctx.stroke();
+
+            // 周囲を回る小さなキラキラ粒（3個）
+            ctx.fillStyle = '#ffffff';
+            for (let k = 0; k < 3; k++) {
+                const a = now * 0.005 + (Math.PI * 2 * k) / 3;
+                const sx = Math.cos(a) * 23;
+                const sy = Math.sin(a) * 15;
+                const sr = 1.6 + Math.sin(now * 0.02 + k * 2) * 0.8;
+                ctx.beginPath(); ctx.arc(sx, sy, Math.max(0.6, sr), 0, Math.PI * 2); ctx.fill();
+            }
+        }
+
+        // No.30 白G専用の淡い水色発光＋キラキラ粒
+        if (pattern === 'white_glow') {
+            const wp = 1 + Math.sin(now * 0.014) * 0.09;
+            ctx.fillStyle = 'rgba(182, 240, 255, 0.38)';
+            ctx.beginPath(); ctx.ellipse(0, 0, 22 * wp, 15 * wp, 0, 0, Math.PI * 2); ctx.fill();
+            ctx.fillStyle = 'rgba(235, 252, 255, 0.65)';
+            ctx.beginPath(); ctx.ellipse(0, 0, 17.5 * wp, 11.5 * wp, 0, 0, Math.PI * 2); ctx.fill();
+            for (let k = 0; k < 4; k++) {
+                const a = -now * 0.006 + (Math.PI * 2 * k) / 4;
+                const sx = Math.cos(a) * 20;
+                const sy = Math.sin(a) * 13;
+                const alpha = 0.45 + 0.55 * Math.abs(Math.sin(now * 0.012 + k));
+                ctx.fillStyle = `rgba(214, 245, 255, ${alpha.toFixed(2)})`;
+                ctx.fillRect(sx - 1.5, sy - 0.5, 3, 1);
+                ctx.fillRect(sx - 0.5, sy - 1.5, 1, 3);
+            }
+        }
+    }
+
+    // 全13種の模様をCanvas 2D基本図形で軽量描画（+Xが頭方向）
+    function drawRoachPattern(ctx, pattern, accentCss, opts) {
+        const ac = accentCss || '#ffffff';
+        const isMetallic = !!(opts.traits && opts.traits.includes('metallic'));
+
+        if (pattern === 'two_lines') {
+            // 胸部に縦2本線（チャバネ・モリチャバネ）
+            ctx.strokeStyle = ac;
+            ctx.lineWidth = 1.8;
+            ctx.lineCap = 'round';
+            ctx.beginPath();
+            ctx.moveTo(3, -3.2); ctx.lineTo(10.5, -2.5);
+            ctx.moveTo(3, 3.2); ctx.lineTo(10.5, 2.5);
+            ctx.stroke();
+        } else if (pattern === 'ring') {
+            // 胸部に輪っか（ワモン・トビイロ・コワモン・イエ）
+            ctx.strokeStyle = ac;
+            ctx.lineWidth = 1.9;
+            ctx.beginPath();
+            ctx.ellipse(7.2, 0, 3.8, 4.6, 0, 0, Math.PI * 2);
+            ctx.stroke();
+        } else if (pattern === 'rim') {
+            // 外周の縁取り（サツマ・キョウト・イエローポーセリン）
+            ctx.strokeStyle = ac;
+            ctx.lineWidth = 2.1;
+            ctx.beginPath();
+            ctx.ellipse(0, 0, 14.1, 8.2, 0, 0, Math.PI * 2);
+            ctx.stroke();
+        } else if (pattern === 'mottled') {
+            // 大小の斑点3〜5個（デュビア・ヤエヤママダラ）
+            ctx.fillStyle = ac;
+            [
+                [-8.5, -2.5, 3.4, 2.1],
+                [-5.0, 3.2, 2.8, 1.9],
+                [0.5, -3.5, 3.2, 2.0],
+                [3.5, 2.2, 2.6, 1.8],
+                [-1.5, 0.2, 2.2, 1.5]
+            ].forEach(([mx, my, rx, ry]) => {
+                ctx.beginPath(); ctx.ellipse(mx, my, rx, ry, 0.2, 0, Math.PI * 2); ctx.fill();
+            });
+        } else if (pattern === 'dots' || opts.domino) {
+            // 左右対称の水玉6個（ドミノ・テントウ）
+            ctx.fillStyle = ac;
+            [
+                [-8.0, -3.2, 2.2], [-8.0, 3.2, 2.2],
+                [-1.0, -4.4, 2.4], [-1.0, 4.4, 2.4],
+                [5.2, -2.8, 1.9],  [5.2, 2.8, 1.9]
+            ].forEach(([dx, dy, dr]) => {
+                ctx.beginPath(); ctx.arc(dx, dy, dr, 0, Math.PI * 2); ctx.fill();
+            });
+        } else if (pattern === 'stripe') {
+            // 腹部に横しま4本（マダガスカル・ハロウィン）
+            ctx.save();
+            ctx.beginPath(); ctx.ellipse(0, 0, 14.6, 8.6, 0, 0, Math.PI * 2); ctx.clip();
+            ctx.fillStyle = ac;
+            [-10.5, -5.5, -0.5, 4.5].forEach(sx => {
+                ctx.fillRect(sx, -9.5, 2.3, 19);
+            });
+            ctx.restore();
+        } else if (pattern === 'collar') {
+            // 胸部〜首元に太い横帯1本（ベニエリルリ）
+            ctx.save();
+            ctx.beginPath(); ctx.ellipse(0, 0, 14.8, 8.8, 0, 0, Math.PI * 2); ctx.clip();
+            ctx.fillStyle = ac;
+            ctx.fillRect(5.2, -9.5, 5.4, 19);
+            ctx.restore();
+        } else if (pattern === 'question') {
+            // 背中に白い「？」風模様（クエスチョンマークローチ）
+            ctx.strokeStyle = ac;
+            ctx.fillStyle = ac;
+            ctx.lineWidth = 2.0;
+            ctx.lineCap = 'round';
+            ctx.beginPath();
+            ctx.arc(3.5, 0, 3.6, -Math.PI * 0.85, Math.PI * 0.45);
+            ctx.lineTo(-3.5, 0);
+            ctx.stroke();
+            ctx.beginPath();
+            ctx.arc(-7.6, 0, 1.7, 0, Math.PI * 2);
+            ctx.fill();
+        } else if (pattern === 'skull') {
+            // 胸部にドクロ風模様（オオメンガタブラベルス）
+            ctx.fillStyle = ac;
+            ctx.beginPath(); ctx.ellipse(5.8, 0, 4.8, 5.2, 0, 0, Math.PI * 2); ctx.fill();
+            // 顎のくびれ
+            ctx.fillRect(0.6, -2.5, 2.6, 5.0);
+            // 目玉（明るい2つの穴）
+            ctx.fillStyle = '#e8d8be';
+            ctx.beginPath(); ctx.arc(6.6, -2.1, 1.5, 0, Math.PI * 2); ctx.fill();
+            ctx.beginPath(); ctx.arc(6.6, 2.1, 1.5, 0, Math.PI * 2); ctx.fill();
+            ctx.beginPath(); ctx.arc(3.4, 0, 0.9, 0, Math.PI * 2); ctx.fill();
+        } else if (pattern === 'head_accent') {
+            // 頭部付け根〜胸前縁もオレンジに強調（オレンジヘッド）
+            ctx.save();
+            ctx.beginPath(); ctx.ellipse(0, 0, 14.6, 8.6, 0, 0, Math.PI * 2); ctx.clip();
+            ctx.fillStyle = ac;
+            ctx.beginPath(); ctx.arc(13.5, 0, 6.2, 0, Math.PI * 2); ctx.fill();
+            ctx.restore();
+        } else if (pattern === 'white_glow') {
+            // 白Gの内側淡い水色ハイライト
+            ctx.fillStyle = 'rgba(214, 245, 255, 0.72)';
+            ctx.beginPath(); ctx.ellipse(-1, -2.2, 8.5, 2.6, -0.1, 0, Math.PI * 2); ctx.fill();
+        }
+
+        // 光沢・金属光沢ハイライト（黒系でも沈まない視認性確保）
+        if (pattern === 'gloss' || isMetallic) {
+            ctx.fillStyle = isMetallic ? (ac || 'rgba(180,235,255,0.62)') : 'rgba(255,255,255,0.52)';
+            ctx.globalAlpha = isMetallic ? 0.55 : 0.56;
+            ctx.beginPath(); ctx.ellipse(0.5, -3.4, 9.2, 2.6, -0.1, 0, Math.PI * 2); ctx.fill();
+            ctx.globalAlpha = 1;
+        } else if (pattern !== 'dots' && pattern !== 'white_glow' && !opts.domino) {
+            ctx.fillStyle = opts.armor ? 'rgba(255,255,255,0.52)' : 'rgba(255,255,255,0.22)';
+            ctx.beginPath(); ctx.ellipse(1, -3, 7.5, 2.2, -0.1, 0, Math.PI * 2); ctx.fill();
+        }
+    }
+
     function drawCockroach(ctx, x, y, angle, scale, color1, color2, legPhase, opts = {}) {
+        const now = performance.now();
         const jumpZ = opts.jumpZ || 0;
-        const liftScale = jumpZ > 0 ? scale * (1 + jumpZ / 78) : scale;
+        const liftFactor = jumpZ > 0 ? (1 + jumpZ / 78) : 1;
+        // 胴体は+Xが長さ・Yが幅のため、マスタのscaleY(縦長)をX、scaleX(横幅)をYへ割り当て
+        const sx = (opts.scaleY || scale || 1) * liftFactor;
+        const sy = (opts.scaleX || scale || 1) * liftFactor;
+        const pattern = opts.pattern || (opts.domino ? 'dots' : 'none');
 
         // ジャンプ中は足元に分離した影を落として高さを表現
         if (jumpZ > 0) {
             ctx.save();
             ctx.translate(x, y + 3);
             ctx.fillStyle = `rgba(0, 0, 0, ${Math.max(0.14, 0.36 - jumpZ * 0.004)})`;
-            const sr = Math.max(0.55, 1 - jumpZ / 95) * scale;
+            const sr = Math.max(0.55, 1 - jumpZ / 95);
             ctx.beginPath();
-            ctx.ellipse(0, 0, 15 * sr, 9 * sr, 0, 0, Math.PI * 2);
+            ctx.ellipse(0, 0, 15 * sr * (opts.scaleY || scale || 1), 9 * sr * (opts.scaleX || scale || 1), 0, 0, Math.PI * 2);
             ctx.fill();
             ctx.restore();
         }
@@ -453,10 +557,40 @@ window.OYATSU_GRAPHICS = (() => {
         ctx.save();
         ctx.translate(x, y - jumpZ);
         ctx.rotate(angle);
-        ctx.scale(liftScale, liftScale);
+        ctx.scale(sx, sy);
+
+        // 未発見シルエット専用描画（図鑑用）
+        if (opts.silhouette) {
+            const lw = Math.sin(legPhase) * 3;
+            ctx.strokeStyle = '#201612';
+            ctx.lineWidth = 2;
+            [-7, 0, 7].forEach((lx, i) => {
+                const o = i % 2 === 0 ? lw : -lw;
+                ctx.beginPath(); ctx.moveTo(lx, -5); ctx.lineTo(lx + o, -15); ctx.stroke();
+                ctx.beginPath(); ctx.moveTo(lx, 5); ctx.lineTo(lx - o, 15); ctx.stroke();
+            });
+            ctx.fillStyle = '#1b130f';
+            ctx.strokeStyle = 'rgba(255, 240, 220, 0.25)';
+            ctx.lineWidth = 1;
+            ctx.beginPath(); ctx.ellipse(0, 0, 15, 9, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+            ctx.beginPath(); ctx.arc(14, 0, 5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+            ctx.strokeStyle = '#201612';
+            ctx.lineWidth = 1.5;
+            ctx.beginPath(); ctx.moveTo(16, -2); ctx.quadraticCurveTo(25, -9, 32, -12); ctx.stroke();
+            ctx.beginPath(); ctx.moveTo(16, 2); ctx.quadraticCurveTo(25, 9, 32, 12); ctx.stroke();
+            ctx.restore();
+            return;
+        }
+
+        // レア度オーラ（shadowBlur不使用の軽量描画）
+        if (opts.rarity && opts.rarity !== 'N') {
+            drawRarityAura(ctx, opts.rarity, pattern, now);
+        } else if (pattern === 'white_glow') {
+            drawRarityAura(ctx, null, pattern, now);
+        }
 
         if (opts.buffed) {
-            const pulse = 1 + Math.sin(performance.now() * 0.012) * 0.14;
+            const pulse = 1 + Math.sin(now * 0.012) * 0.14;
             ctx.fillStyle = 'rgba(255, 50, 50, 0.36)';
             ctx.beginPath(); ctx.ellipse(0, 0, 22 * pulse, 15 * pulse, 0, 0, Math.PI * 2); ctx.fill();
         }
@@ -465,62 +599,70 @@ window.OYATSU_GRAPHICS = (() => {
             ctx.beginPath(); ctx.ellipse(0, 0, 20, 14, 0, 0, Math.PI * 2); ctx.fill();
         }
 
-        const texKey = opts.giant ? 'giant_roach' : (opts.buffed ? 'roach_buff' : ('roach_' + (opts.type || 'normal')));
-        const img = getImg(texKey);
-        if (img) {
-            ctx.drawImage(img, -24, -18, 48, 36);
-        } else {
-            const lw = Math.sin(legPhase) * 4;
-            const aw = Math.sin(performance.now() * 0.025) * 3.5;
+        const lw = Math.sin(legPhase) * 4;
+        const aw = Math.sin(now * 0.025) * 3.5;
 
-            ctx.strokeStyle = '#24120a'; ctx.lineWidth = 2;
-            [-7, 0, 7].forEach((lx, i) => {
-                const o = i % 2 === 0 ? lw : -lw;
-                ctx.beginPath(); ctx.moveTo(lx, -5); ctx.lineTo(lx + o, -15); ctx.stroke();
-                ctx.beginPath(); ctx.moveTo(lx, 5); ctx.lineTo(lx - o, 15); ctx.stroke();
-            });
+        // 脚（白Gは淡い水色、黒系は暗茶＋視認しやすい太さ）
+        ctx.strokeStyle = pattern === 'white_glow' ? '#a5d8e8' : '#24120a';
+        ctx.lineWidth = 2;
+        [-7, 0, 7].forEach((lx, i) => {
+            const o = i % 2 === 0 ? lw : -lw;
+            ctx.beginPath(); ctx.moveTo(lx, -5); ctx.lineTo(lx + o, -15); ctx.stroke();
+            ctx.beginPath(); ctx.moveTo(lx, 5); ctx.lineTo(lx - o, 15); ctx.stroke();
+        });
 
-            if (opts.wings || jumpZ > 4) {
-                const flap = Math.sin(performance.now() * 0.065) * 0.24;
-                ctx.fillStyle = 'rgba(95, 50, 28, 0.84)';
-                ctx.save(); ctx.rotate(-0.65 + flap);
-                ctx.beginPath(); ctx.ellipse(-6, -13, 22, 8, 0, 0, Math.PI * 2); ctx.fill(); ctx.restore();
-                ctx.save(); ctx.rotate(0.65 - flap);
-                ctx.beginPath(); ctx.ellipse(-6, 13, 22, 8, 0, 0, Math.PI * 2); ctx.fill(); ctx.restore();
-            }
-
-            const g = ctx.createLinearGradient(-15, -8, 15, 8);
-            if (opts.hit) { g.addColorStop(0, '#ffcccc'); g.addColorStop(1, '#ff7675'); }
-            else if (opts.buffed) { g.addColorStop(0, '#9b1c1c'); g.addColorStop(1, '#3b0707'); }
-            else if (opts.poisoned) { g.addColorStop(0, '#be2edd'); g.addColorStop(1, '#481354'); }
-            else { g.addColorStop(0, color1); g.addColorStop(1, color2); }
-
-            ctx.fillStyle = g;
-            ctx.beginPath(); ctx.ellipse(0, 0, 15, 9, 0, 0, Math.PI * 2); ctx.fill();
-
-            if (opts.domino) {
-                ctx.fillStyle = '#fff';
-                ctx.beginPath(); ctx.arc(-5, -3, 2.2, 0, Math.PI * 2); ctx.fill();
-                ctx.beginPath(); ctx.arc(2, 3, 2.2, 0, Math.PI * 2); ctx.fill();
-                ctx.beginPath(); ctx.arc(4, -3, 1.8, 0, Math.PI * 2); ctx.fill();
-            } else {
-                ctx.fillStyle = opts.armor ? 'rgba(255,255,255,0.58)' : 'rgba(255,255,255,0.28)';
-                ctx.beginPath(); ctx.ellipse(1, -3, 8, 2.5, -0.1, 0, Math.PI * 2); ctx.fill();
-            }
-
-            ctx.fillStyle = opts.buffed ? '#3b0707' : color2;
-            ctx.beginPath(); ctx.arc(14, 0, 5, 0, Math.PI * 2); ctx.fill();
-
-            if (opts.buffed) {
-                ctx.fillStyle = '#ff3838';
-                ctx.beginPath(); ctx.arc(16, -2.5, 1.8, 0, Math.PI * 2); ctx.fill();
-                ctx.beginPath(); ctx.arc(16, 2.5, 1.8, 0, Math.PI * 2); ctx.fill();
-            }
-
-            ctx.strokeStyle = color2; ctx.lineWidth = 1.5;
-            ctx.beginPath(); ctx.moveTo(16, -2); ctx.quadraticCurveTo(25, -9 + aw, 32, -12 + aw); ctx.stroke();
-            ctx.beginPath(); ctx.moveTo(16, 2); ctx.quadraticCurveTo(25, 9 - aw, 32, 12 - aw); ctx.stroke();
+        // 飛来・ジャンプ時の羽
+        if (opts.wings || jumpZ > 4) {
+            const flap = Math.sin(now * 0.065) * 0.24;
+            ctx.fillStyle = pattern === 'white_glow' ? 'rgba(220, 245, 255, 0.85)' : 'rgba(95, 50, 28, 0.84)';
+            ctx.save(); ctx.rotate(-0.65 + flap);
+            ctx.beginPath(); ctx.ellipse(-6, -13, 22, 8, 0, 0, Math.PI * 2); ctx.fill(); ctx.restore();
+            ctx.save(); ctx.rotate(0.65 - flap);
+            ctx.beginPath(); ctx.ellipse(-6, 13, 22, 8, 0, 0, Math.PI * 2); ctx.fill(); ctx.restore();
         }
+
+        // 胴体ベースグラデーション
+        const g = ctx.createLinearGradient(-15, -8, 15, 8);
+        if (opts.hit) { g.addColorStop(0, '#ffcccc'); g.addColorStop(1, '#ff7675'); }
+        else if (opts.buffed) { g.addColorStop(0, '#9b1c1c'); g.addColorStop(1, '#3b0707'); }
+        else if (opts.poisoned) { g.addColorStop(0, '#be2edd'); g.addColorStop(1, '#481354'); }
+        else { g.addColorStop(0, color1); g.addColorStop(1, color2); }
+
+        ctx.fillStyle = g;
+        ctx.beginPath(); ctx.ellipse(0, 0, 15, 9, 0, 0, Math.PI * 2); ctx.fill();
+
+        // 暗い背景でも黒系Gが沈まないための繊細な輪郭線
+        ctx.strokeStyle = pattern === 'white_glow' ? '#8ee7ff' : 'rgba(255, 242, 224, 0.32)';
+        ctx.lineWidth = pattern === 'white_glow' ? 1.5 : 1.0;
+        ctx.stroke();
+
+        // 種ごとの13種模様（被弾フラッシュ時は省いて見やすく）
+        if (!opts.hit && !opts.buffed) {
+            drawRoachPattern(ctx, pattern, opts.accentCss, opts);
+        }
+
+        // 頭部（head_accent はアクセント色で強調）
+        const headCol = opts.hit ? '#ff7675'
+            : (opts.buffed ? '#3b0707'
+            : (pattern === 'head_accent' && opts.accentCss ? opts.accentCss
+            : (pattern === 'white_glow' ? '#eefaff' : color2)));
+        ctx.fillStyle = headCol;
+        ctx.beginPath(); ctx.arc(14, 0, 5, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = pattern === 'white_glow' ? '#8ee7ff' : 'rgba(255, 242, 224, 0.28)';
+        ctx.lineWidth = 0.9;
+        ctx.stroke();
+
+        if (opts.buffed) {
+            ctx.fillStyle = '#ff3838';
+            ctx.beginPath(); ctx.arc(16, -2.5, 1.8, 0, Math.PI * 2); ctx.fill();
+            ctx.beginPath(); ctx.arc(16, 2.5, 1.8, 0, Math.PI * 2); ctx.fill();
+        }
+
+        // 触角
+        ctx.strokeStyle = pattern === 'white_glow' ? '#9be8ff' : color2;
+        ctx.lineWidth = 1.5;
+        ctx.beginPath(); ctx.moveTo(16, -2); ctx.quadraticCurveTo(25, -9 + aw, 32, -12 + aw); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(16, 2); ctx.quadraticCurveTo(25, 9 - aw, 32, 12 - aw); ctx.stroke();
 
         if (opts.frozen) {
             ctx.fillStyle = 'rgba(130, 225, 255, 0.58)';
@@ -530,12 +672,12 @@ window.OYATSU_GRAPHICS = (() => {
         ctx.restore();
     }
 
-    // 天井から飛来するゴキブリの予告影＆降下演出
+    // 天井から飛来するゴキブリの予告影＆降下演出（species別カラー＆模様対応）
     function drawAirDrop(ctx, d) {
-        const p = Math.min(1, Math.max(0, 1 - d.timer / d.duration)); // 0=天井 -> 1=着地
+        const p = Math.min(1, Math.max(0, 1 - d.timer / d.duration));
         const blink = Math.floor(performance.now() / 110) % 2 === 0;
+        const sp = d.species || null;
 
-        // 1. 着地地点の赤い警告リング＋縮まりながら濃くなる影
         ctx.save();
         ctx.translate(d.x, d.y);
         const shadowR = 30 - p * 16;
@@ -557,20 +699,65 @@ window.OYATSU_GRAPHICS = (() => {
         }
         ctx.restore();
 
-        // 2. 天井から羽を広げて舞い降りてくる本体（序盤は大きく手前から奥へ）
         const remain = 1 - p;
         const flyX = d.x + Math.sin(p * 14) * 16 * remain;
         const flyY = d.y - remain * remain * 210;
-        const flyScale = 1.0 + remain * 1.95;
-        const t = CONFIG.ENEMY_TYPES.normal;
+        const flyMult = 1.0 + remain * 1.95;
+        const c1 = sp ? sp.tintCss : CONFIG.ENEMY_TYPES.normal.color1;
+        const c2 = sp ? sp.tintDarkCss : CONFIG.ENEMY_TYPES.normal.color2;
 
         ctx.save();
         ctx.globalAlpha = Math.min(1, p * 2.2 + 0.15);
-        drawCockroach(ctx, flyX, flyY, d.angle, flyScale, t.color1, t.color2, performance.now() * 0.055, {
-            type: 'normal',
+        drawCockroach(ctx, flyX, flyY, d.angle, flyMult, c1, c2, performance.now() * 0.055, {
+            type: sp ? sp.id : 'normal',
+            scaleX: (sp ? sp.scaleX : 1) * flyMult,
+            scaleY: (sp ? sp.scaleY : 1) * flyMult,
+            pattern: sp ? sp.pattern : 'none',
+            accentCss: sp ? sp.accentCss : null,
+            rarity: sp ? sp.rarity : 'N',
+            traits: sp ? sp.traits : [],
             wings: true
         });
         ctx.restore();
+    }
+
+    // SR / SSR 出現テロップ（Canvas上端に描画・タップや武器操作を一切妨害しない）
+    function drawTelops(ctx, W, telops) {
+        if (!telops || telops.length === 0) return;
+        const now = performance.now();
+        telops.forEach((tp, idx) => {
+            const elapsed = tp.maxLife - tp.life;
+            const slideIn = Math.min(1, elapsed / 0.22);
+            const fadeOut = Math.min(1, tp.life / 0.35);
+            const alpha = Math.min(slideIn, fadeOut);
+            const isSsr = tp.rarity === 'SSR';
+            const y = 10 + idx * 30;
+            const xOffset = (1 - slideIn) * -90;
+
+            ctx.save();
+            ctx.globalAlpha = Math.max(0, alpha);
+            ctx.font = '900 12px sans-serif';
+            const badge = isSsr ? '★ SSR' : '★ SR';
+            const text = `${badge} 出現！ ${tp.name}`;
+            const textW = ctx.measureText(text).width;
+            const boxW = Math.min(W - 20, textW + 24);
+            const boxH = 24;
+            const bx = 10 + xOffset;
+
+            ctx.fillStyle = 'rgba(20, 11, 7, 0.88)';
+            ctx.strokeStyle = isSsr ? `hsl(${(now * 0.28) % 360}, 95%, 65%)` : '#ffd700';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.roundRect(bx, y, boxW, boxH, 999);
+            ctx.fill();
+            ctx.stroke();
+
+            ctx.fillStyle = isSsr ? '#fff7d6' : '#ffe885';
+            ctx.textAlign = 'left';
+            ctx.textBaseline = 'middle';
+            ctx.fillText(text, bx + 12, y + boxH / 2 + 0.5);
+            ctx.restore();
+        });
     }
 
     function drawDizzy(ctx, W, H) {
@@ -658,6 +845,12 @@ window.OYATSU_GRAPHICS = (() => {
         const drawOneEnemy = (e) => {
             drawCockroach(ctx, e.x, e.y, e.angle, e.scale, e.color1, e.color2, e.legPhase, {
                 type: e.type,
+                scaleX: e.scaleX,
+                scaleY: e.scaleY,
+                pattern: e.pattern,
+                accentCss: e.accentCss,
+                rarity: e.rarity,
+                traits: e.traits,
                 hit: e.hitFlash > 0,
                 frozen: e.freezeTimer > 0,
                 armor: e.armor,
@@ -756,6 +949,10 @@ window.OYATSU_GRAPHICS = (() => {
             ctx.restore();
         });
 
+        if (S.telops && S.telops.length > 0) {
+            drawTelops(ctx, W, S.telops);
+        }
+
         if (S.flashAlpha > 0) {
             ctx.fillStyle = S.flashColor; ctx.globalAlpha = S.flashAlpha;
             ctx.fillRect(0, 0, W, H);
@@ -817,6 +1014,56 @@ window.OYATSU_GRAPHICS = (() => {
                 armor: !!t.armor,
                 domino: !!t.domino
             });
+        }
+    }
+
+    // 30種ゴキブリ図鑑カード用の軽量Canvas 2Dプレビュー描画（未発見は黒シルエット）
+    function drawSpeciesIcon(canvas, species, discovered) {
+        if (!canvas || !species) return;
+        const w = 68, h = 56;
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        canvas.width = w * dpr;
+        canvas.height = h * dpr;
+        const ctx = canvas.getContext('2d');
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        ctx.clearRect(0, 0, w, h);
+
+        // 未発見は暗め背景、発見済は木目テーブル背景（白Gなど明色も見やすい）
+        if (discovered) {
+            ctx.fillStyle = species.id === 'molted_white' ? '#6d5642' : '#d8aa76';
+            ctx.fillRect(0, 0, w, h);
+            ctx.strokeStyle = 'rgba(90, 52, 22, 0.22)';
+            ctx.lineWidth = 1;
+            ctx.beginPath(); ctx.moveTo(0, h * 0.5); ctx.lineTo(w, h * 0.5); ctx.stroke();
+        } else {
+            ctx.fillStyle = '#5c493c';
+            ctx.fillRect(0, 0, w, h);
+        }
+
+        // 大型種が枠からはみ出さないよう比率を保ってサムネイル内に収める
+        const maxDim = Math.max(species.scaleX, species.scaleY);
+        const fit = maxDim > 1.2 ? (1.16 / maxDim) : 1.0;
+        const sx = species.scaleX * fit;
+        const sy = species.scaleY * fit;
+
+        drawCockroach(ctx, w * 0.46, h * 0.52, -0.22, 1, species.tintCss, species.tintDarkCss, 0.85, {
+            type: species.id,
+            scaleX: sx,
+            scaleY: sy,
+            pattern: species.pattern,
+            accentCss: species.accentCss,
+            rarity: discovered ? species.rarity : null,
+            traits: species.traits,
+            armor: !!(species.traits && species.traits.includes('armor')),
+            domino: species.id === 'domino',
+            silhouette: !discovered
+        });
+
+        if (!discovered) {
+            ctx.fillStyle = 'rgba(255, 234, 167, 0.85)';
+            ctx.font = '900 13px sans-serif';
+            ctx.textAlign = 'right';
+            ctx.fillText('?', w - 6, 15);
         }
     }
 
@@ -905,5 +1152,5 @@ window.OYATSU_GRAPHICS = (() => {
         });
     }
 
-    return { loadImages, draw, drawPestIcon, drawTitleStage };
+    return { loadImages, draw, drawPestIcon, drawSpeciesIcon, drawTitleStage };
 })();

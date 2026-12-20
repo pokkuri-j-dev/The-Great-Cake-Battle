@@ -604,41 +604,59 @@ canvas {
     margin-top: 10px;
 }
 
-/* 害虫図鑑画面 */
+/* 図鑑画面（害虫30種 / 武器7種 / 特別枠アシダカ軍曹） */
 #dex-screen {
-    background: rgba(20, 12, 8, 0.93);
+    background: rgba(20, 12, 8, 0.94);
     backdrop-filter: blur(4px);
-    padding: 14px 12px;
+    padding: 12px 10px;
 }
 
 .dex-card {
     background: #fffaf0;
     border: 4px solid #5c3d28;
     border-radius: 20px;
-    padding: 12px 12px 10px;
+    padding: 11px 11px 10px;
     width: 100%;
-    max-width: 390px;
-    max-height: calc(100% - 62px);
+    max-width: 400px;
+    max-height: calc(100% - 58px);
     display: flex;
     flex-direction: column;
     color: #2c1b10;
-    margin-bottom: 12px;
+    margin-bottom: 10px;
     box-shadow: 0 14px 32px rgba(0, 0, 0, 0.65);
 }
 
+.dex-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 8px;
+    flex-shrink: 0;
+}
+
 .dex-title {
-    font-size: 19px;
+    font-size: 18px;
     font-weight: 900;
     color: #5c3d28;
-    margin: 0 0 8px;
+    margin: 0;
+}
+
+.dex-progress {
+    background: #5c3d28;
+    color: #ffeaa7;
+    font-size: 11.5px;
+    font-weight: 900;
+    padding: 3px 10px;
+    border-radius: 999px;
+    white-space: nowrap;
 }
 
 .dex-tabs {
-    display: flex;
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
     gap: 5px;
-    justify-content: center;
-    flex-wrap: wrap;
-    margin-bottom: 10px;
+    margin-bottom: 8px;
     flex-shrink: 0;
 }
 
@@ -650,9 +668,10 @@ canvas {
     font-family: inherit;
     font-size: 11px;
     font-weight: 900;
-    padding: 5px 9px;
-    border-radius: 999px;
+    padding: 6px 4px;
+    border-radius: 10px;
     cursor: pointer;
+    white-space: nowrap;
 }
 
 .dex-tab.active {
@@ -661,10 +680,64 @@ canvas {
     color: #ffeaa7;
 }
 
+.dex-subbar {
+    display: flex;
+    gap: 4px;
+    justify-content: center;
+    flex-wrap: wrap;
+    margin-bottom: 8px;
+    flex-shrink: 0;
+}
+
+.dex-subbar.hidden,
+.dex-dev-bar.hidden {
+    display: none;
+}
+
+.dex-chip {
+    appearance: none;
+    border: 1.5px solid #c9a682;
+    background: #fff;
+    color: #5c3d28;
+    font-family: inherit;
+    font-size: 10px;
+    font-weight: 900;
+    padding: 3px 8px;
+    border-radius: 999px;
+    cursor: pointer;
+}
+
+.dex-chip.active {
+    background: #3c2516;
+    border-color: #3c2516;
+    color: #ffeaa7;
+}
+
+.dex-dev-bar {
+    display: flex;
+    gap: 6px;
+    justify-content: center;
+    margin-bottom: 8px;
+    flex-shrink: 0;
+}
+
+.dex-dev-btn {
+    appearance: none;
+    border: 1.5px solid #e6a800;
+    background: #2b1d14;
+    color: #ffeaa7;
+    font-family: inherit;
+    font-size: 10.5px;
+    font-weight: 900;
+    padding: 4px 10px;
+    border-radius: 8px;
+    cursor: pointer;
+}
+
 .dex-list {
     display: flex;
     flex-direction: column;
-    gap: 9px;
+    gap: 8px;
     overflow-y: auto;
     -webkit-overflow-scrolling: touch;
     touch-action: pan-y;
@@ -678,16 +751,28 @@ canvas {
 .dex-item {
     background: #f7ebdc;
     border: 2px solid #d7b896;
-    border-radius: 14px;
-    padding: 9px 10px;
+    border-radius: 13px;
+    padding: 8px 9px;
     text-align: left;
 }
+
+.dex-item.is-species {
+    cursor: pointer;
+}
+
+.dex-item.is-locked {
+    background: #ece2d6;
+    border-color: #c5b4a2;
+}
+
+.dex-item.rarity-R   { border-color: #7da1ba; }
+.dex-item.rarity-SR  { border-color: #e0a800; background: #fff7df; }
+.dex-item.rarity-SSR { border-color: #d9534f; background: linear-gradient(135deg, #fff9ec 0%, #f5f2ff 100%); }
 
 .dex-head {
     display: flex;
     align-items: center;
-    gap: 10px;
-    margin-bottom: 6px;
+    gap: 9px;
 }
 
 .dex-thumb {
@@ -700,6 +785,19 @@ canvas {
     display: block;
 }
 
+.dex-weapon-ico {
+    width: 54px;
+    height: 54px;
+    flex-shrink: 0;
+    border-radius: 12px;
+    border: 2px solid #5c3d28;
+    background: #3a2519;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 26px;
+}
+
 .dex-meta {
     flex: 1;
     min-width: 0;
@@ -708,14 +806,120 @@ canvas {
 .dex-name-row {
     display: flex;
     align-items: center;
-    gap: 6px;
+    gap: 5px;
     flex-wrap: wrap;
 }
 
+.dex-no {
+    font-size: 10.5px;
+    font-weight: 900;
+    color: #8c5a32;
+}
+
 .dex-name {
-    font-size: 14px;
+    font-size: 13px;
     font-weight: 900;
     color: #2c1b10;
+}
+
+.dex-rarity {
+    font-size: 9.5px;
+    font-weight: 900;
+    padding: 1px 6px;
+    border-radius: 999px;
+    color: #fff;
+    letter-spacing: 0.04em;
+}
+
+.dex-rarity.r-N   { background: #7f6351; }
+.dex-rarity.r-R   { background: #4f7d9c; }
+.dex-rarity.r-SR  { background: linear-gradient(135deg, #f39c12, #d48806); color: #fff; }
+.dex-rarity.r-SSR { background: linear-gradient(135deg, #ff5e7e, #f7b731, #26de81, #45aaf2, #a55eea); color: #fff; text-shadow: 0 1px 2px rgba(0,0,0,0.45); }
+
+.dex-kills-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    margin-top: 4px;
+    font-size: 10.5px;
+    font-weight: 800;
+    color: #7a5233;
+}
+
+.dex-chevron {
+    font-size: 10px;
+    color: #8c5a32;
+    flex-shrink: 0;
+}
+
+.dex-body {
+    display: none;
+    margin-top: 7px;
+    padding-top: 7px;
+    border-top: 1.5px dashed rgba(140, 90, 50, 0.3);
+}
+
+.dex-item.expanded .dex-body {
+    display: block;
+}
+
+.dex-stats {
+    font-size: 10.5px;
+    font-weight: 800;
+    color: #7a5233;
+    margin-top: 3px;
+}
+
+.dex-caution {
+    font-size: 10.5px;
+    font-weight: 800;
+    color: #b83227;
+    margin: 4px 0 6px;
+    line-height: 1.4;
+}
+
+.dex-desc {
+    font-size: 11.5px;
+    font-weight: 700;
+    line-height: 1.5;
+    color: #362216;
+    margin: 0;
+}
+
+.dex-flavor {
+    background: #fff9db;
+    border: 1.5px solid #e6c24c;
+    border-radius: 9px;
+    padding: 6px 8px;
+    margin-top: 6px;
+    font-size: 11px;
+    font-weight: 700;
+    line-height: 1.48;
+    color: #5c4314;
+}
+
+.dex-story-box {
+    background: linear-gradient(180deg, #fff5e1 0%, #fcebd0 100%);
+    border: 2px solid #d99b43;
+    border-radius: 14px;
+    padding: 10px 11px;
+    text-align: left;
+}
+
+.dex-story-title {
+    font-size: 13.5px;
+    font-weight: 900;
+    color: #b83227;
+    margin: 0 0 5px;
+}
+
+.dex-section-lbl {
+    font-size: 11px;
+    font-weight: 900;
+    color: #7a5233;
+    text-align: left;
+    margin: 4px 2px 0;
 }
 
 .dex-tag {
@@ -728,39 +932,5 @@ canvas {
 
 .dex-tag.tag-normal { background: #7f5539; }
 .dex-tag.tag-danger { background: #d63031; }
-.dex-tag.tag-swarm  { background: #e67e22; }
-.dex-tag.tag-rare   { background: #00a878; }
 .dex-tag.tag-mouse  { background: #6c5ce7; }
 .dex-tag.tag-ally   { background: #2e7d32; }
-
-.dex-stats {
-    font-size: 10.5px;
-    font-weight: 800;
-    color: #7a5233;
-    margin-top: 3px;
-}
-
-.dex-desc {
-    font-size: 11.5px;
-    font-weight: 700;
-    line-height: 1.48;
-    color: #362216;
-    margin: 0 0 6px;
-}
-
-.dex-trivia {
-    background: #fff9db;
-    border: 1.5px solid #e6c24c;
-    border-radius: 9px;
-    padding: 6px 8px;
-    font-size: 11px;
-    font-weight: 700;
-    line-height: 1.45;
-    color: #5c4314;
-}
-
-.dex-trivia-lbl {
-    font-weight: 900;
-    color: #c27803;
-    margin-right: 4px;
-}

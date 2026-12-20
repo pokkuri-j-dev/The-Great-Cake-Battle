@@ -132,6 +132,7 @@ window.OYATSU_AUDIO = (() => {
         muted: false,
         noiseBuf: null,
         reverbBuf: null,
+        seLastPlayed: {},
 
         // BGM管理状態
         bgmGain: null,
@@ -922,6 +923,96 @@ playSlap() {
             g.gain.setValueAtTime(0.36, now); g.gain.exponentialRampToValueAtTime(0.001, now + 1.0);
             src.connect(flt); flt.connect(g); g.connect(this.ctx.destination);
             src.start(now); src.stop(now + 1.05);
+        },
+
+        _canPlaySe(key, cdSec = 0.4) {
+            if (this.muted || !this.ctx) return false;
+            const now = this.ctx.currentTime;
+            const prev = this.seLastPlayed[key] || -999;
+            if (now - prev < cdSec) return false;
+            this.seLastPlayed[key] = now;
+            return true;
+        },
+
+        playSeKey(key) {
+            if (!key) return;
+            if (key === 'rare_spawn') this.playRareSpawn();
+            else if (key === 'sr_spawn') this.playSrSpawn();
+            else if (key === 'ssr_spawn') this.playSsrSpawn();
+            else if (key === 'hiss_se') this.playHiss();
+        },
+
+        // R出現：軽やかな銀キラSE（0.42秒クールダウン）
+        playRareSpawn() {
+            if (!this._canPlaySe('rare_spawn', 0.42)) return;
+            const now = this.ctx.currentTime;
+            [987.77, 1479.98].forEach((f, i) => {
+                const t = now + i * 0.055;
+                const osc = this.ctx.createOscillator();
+                const g = this.ctx.createGain();
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(f, t);
+                g.gain.setValueAtTime(0.0001, t);
+                g.gain.linearRampToValueAtTime(0.11, t + 0.01);
+                g.gain.exponentialRampToValueAtTime(0.001, t + 0.22);
+                osc.connect(g); g.connect(this.ctx.destination);
+                osc.start(t); osc.stop(t + 0.24);
+            });
+        },
+
+        // SR出現：華やかな金色アルペジオSE（0.45秒クールダウン）
+        playSrSpawn() {
+            if (!this._canPlaySe('sr_spawn', 0.45)) return;
+            const now = this.ctx.currentTime;
+            [659.25, 880, 1174.66, 1760].forEach((f, i) => {
+                const t = now + i * 0.055;
+                const osc = this.ctx.createOscillator();
+                const g = this.ctx.createGain();
+                osc.type = i < 2 ? 'triangle' : 'sine';
+                osc.frequency.setValueAtTime(f, t);
+                g.gain.setValueAtTime(0.0001, t);
+                g.gain.linearRampToValueAtTime(0.13, t + 0.012);
+                g.gain.exponentialRampToValueAtTime(0.001, t + 0.28);
+                osc.connect(g); g.connect(this.ctx.destination);
+                osc.start(t); osc.stop(t + 0.3);
+            });
+        },
+
+        // SSR出現：豪華な虹ファンファーレSE（0.5秒クールダウン）
+        playSsrSpawn() {
+            if (!this._canPlaySe('ssr_spawn', 0.5)) return;
+            const now = this.ctx.currentTime;
+            [523.25, 659.25, 783.99, 1046.5, 1567.98, 2093.0].forEach((f, i) => {
+                const t = now + i * 0.052;
+                const osc = this.ctx.createOscillator();
+                const g = this.ctx.createGain();
+                osc.type = i % 2 === 0 ? 'triangle' : 'sine';
+                osc.frequency.setValueAtTime(f, t);
+                g.gain.setValueAtTime(0.0001, t);
+                g.gain.linearRampToValueAtTime(0.14, t + 0.012);
+                g.gain.exponentialRampToValueAtTime(0.0008, t + (i >= 4 ? 0.48 : 0.3));
+                osc.connect(g); g.connect(this.ctx.destination);
+                osc.start(t); osc.stop(t + 0.52);
+            });
+        },
+
+        // マダガスカル／ハロウィン用：「シューッ！」威嚇SE（0.38秒クールダウン）
+        playHiss() {
+            if (!this.noiseBuf || !this._canPlaySe('hiss_se', 0.38)) return;
+            const now = this.ctx.currentTime;
+            const src = this.ctx.createBufferSource();
+            src.buffer = this.noiseBuf;
+            const flt = this.ctx.createBiquadFilter();
+            flt.type = 'bandpass';
+            flt.Q.value = 2.4;
+            flt.frequency.setValueAtTime(3200, now);
+            flt.frequency.exponentialRampToValueAtTime(1750, now + 0.25);
+            const g = this.ctx.createGain();
+            g.gain.setValueAtTime(0.001, now);
+            g.gain.linearRampToValueAtTime(0.24, now + 0.035);
+            g.gain.exponentialRampToValueAtTime(0.001, now + 0.27);
+            src.connect(flt); flt.connect(g); g.connect(this.ctx.destination);
+            src.start(now); src.stop(now + 0.29);
         },
 
         playRare() {

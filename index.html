@@ -131,20 +131,33 @@
             </div>
         </div>
 
-        <!-- 3.5. 害虫図鑑画面 -->
+        <!-- 3.5. 図鑑画面（害虫30種 / 武器7種 / 特別枠アシダカ軍曹） -->
         <div id="dex-screen" class="overlay hidden">
             <div class="dex-card">
-                <h2 class="dex-title">📖 害虫図鑑</h2>
+                <div class="dex-header">
+                    <h2 class="dex-title">📖 図鑑</h2>
+                    <div class="dex-progress" id="dex-progress">発見数 0 / 30</div>
+                </div>
                 <div class="dex-tabs" id="dex-tabs">
-                    <button class="dex-tab active" data-cat="all">すべて(9)</button>
-                    <button class="dex-tab" data-cat="roach">ゴキブリ(6)</button>
-                    <button class="dex-tab" data-cat="mouse">ネズミ(2)</button>
-                    <button class="dex-tab" data-cat="ally">味方(1)</button>
+                    <button class="dex-tab active" data-tab="roach">害虫図鑑(30)</button>
+                    <button class="dex-tab" data-tab="weapon">武器図鑑(7)</button>
+                    <button class="dex-tab" data-tab="special">アシダカ軍曹</button>
+                </div>
+                <div class="dex-subbar" id="dex-rarity-bar">
+                    <button class="dex-chip active" data-rarity="all">すべて</button>
+                    <button class="dex-chip r-N" data-rarity="N">N(8)</button>
+                    <button class="dex-chip r-R" data-rarity="R">R(10)</button>
+                    <button class="dex-chip r-SR" data-rarity="SR">SR(8)</button>
+                    <button class="dex-chip r-SSR" data-rarity="SSR">SSR(4)</button>
+                </div>
+                <div class="dex-dev-bar hidden" id="dex-dev-bar">
+                    <button class="dex-dev-btn" id="dex-dev-unlock-all">DEV: 全開放(30/30)</button>
+                    <button class="dex-dev-btn" id="dex-dev-reset">DEV: 図鑑リセット</button>
                 </div>
                 <div class="dex-list" id="dex-list"></div>
             </div>
             <div class="btn-row">
-                <button id="dex-back-btn" class="secondary-btn">タイトルへ戻る</button>
+                <button id="dex-back-btn" class="secondary-btn">戻る</button>
             </div>
         </div>
 
@@ -182,6 +195,7 @@
             <div class="btn-row">
                 <button id="retry-btn" class="primary-btn">もう一度</button>
                 <button id="go-rank-btn" class="secondary-btn">🏆 ランキング</button>
+                <button id="go-dex-btn" class="secondary-btn">📖 図鑑</button>
             </div>
         </div>
     </div>

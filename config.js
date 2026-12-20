@@ -107,40 +107,137 @@ window.OYATSU_CONFIG = {
     // 確定30種マスターデータ（起動時にCSS色文字列をキャッシュ）
     ROACH_SPECIES: [
         // N（8種）
-        { no: 1,  id: 'kuro',              name: 'クロゴキブリ',             rarity: 'N',   tint: 0x2B1D14, accentColor: null,     scaleX: 1.0,  scaleY: 1.0,  pattern: 'none',        ai: 'standard', hpMult: 1.0,  speedMult: 1.0,  scoreMult: 1.0,  traits: [], desc: '日本の家庭でおなじみの黒いG。卵を産んだり、仲間のフンで強化されたりする基本種。' },
-        { no: 2,  id: 'chabane',           name: 'チャバネゴキブリ',         rarity: 'N',   tint: 0xC68B3C, accentColor: 0x3A2410, scaleX: 0.72, scaleY: 0.75, pattern: 'two_lines',   ai: 'fast',     hpMult: 0.7,  speedMult: 1.35, scoreMult: 1.0,  traits: ['small'], desc: '胸の2本線がトレードマークの小型種。すばしっこいが耐久力は低め。' },
-        { no: 3,  id: 'yamato',            name: 'ヤマトゴキブリ',           rarity: 'N',   tint: 0x3D261C, accentColor: null,     scaleX: 0.95, scaleY: 0.95, pattern: 'none',        ai: 'standard', hpMult: 1.1,  speedMult: 0.95, scoreMult: 1.2,  traits: ['ice_resist'], desc: '日本の冬にも耐える在来種。寒さに強く、冷却スプレーの凍結時間が短い。' },
-        { no: 4,  id: 'wamon',             name: 'ワモンゴキブリ',           rarity: 'N',   tint: 0x7A3818, accentColor: 0xE8B84B, scaleX: 1.25, scaleY: 1.3,  pattern: 'ring',        ai: 'tank',     hpMult: 1.5,  speedMult: 0.95, scoreMult: 1.5,  traits: [], desc: '背中の黄色い輪っか模様が特徴の大型種。タフなので連続で叩こう。' },
-        { no: 5,  id: 'tobiiro',           name: 'トビイロゴキブリ',         rarity: 'N',   tint: 0x8F3A22, accentColor: 0xD9A441, scaleX: 1.2,  scaleY: 1.22, pattern: 'ring',        ai: 'tank',     hpMult: 1.35, speedMult: 1.1,  scoreMult: 1.5,  traits: [], desc: '赤褐色の大型種。ワモンに似て頑丈なうえ、足もそこそこ速い。' },
-        { no: 6,  id: 'kowamon',           name: 'コワモンゴキブリ',         rarity: 'N',   tint: 0x382015, accentColor: 0xF5D042, scaleX: 0.95, scaleY: 1.0,  pattern: 'ring',        ai: 'fast',     hpMult: 1.0,  speedMult: 1.25, scoreMult: 1.3,  traits: [], desc: '小柄なワモン系。鮮やかな輪っか模様を揺らしながら素早く突っ込んでくる。' },
-        { no: 7,  id: 'ie',                name: 'イエゴキブリ',             rarity: 'N',   tint: 0x8C4124, accentColor: 0xF2C94C, scaleX: 0.95, scaleY: 0.95, pattern: 'ring',        ai: 'detour',   hpMult: 1.0,  speedMult: 1.05, scoreMult: 1.3,  traits: [], desc: '警戒心が高く回り込むように侵入するタイプ。粘着シートを飛び越えることも。' },
-        { no: 8,  id: 'morichabane',       name: 'モリチャバネゴキブリ',     rarity: 'N',   tint: 0xD19A45, accentColor: 0x3A2410, scaleX: 0.75, scaleY: 0.78, pattern: 'two_lines',   ai: 'airdrop',  hpMult: 0.8,  speedMult: 1.2,  scoreMult: 1.4,  traits: ['fly'], desc: '飛翔能力が高く、天井からフワッと飛来してくる森のチャバネ。着地を狙い撃て！' },
+        { no: 1,  id: 'kuro',              name: 'クロゴキブリ',             rarity: 'N',   tint: 0x2B1D14, accentColor: null,     scaleX: 1.0,  scaleY: 1.0,  pattern: 'none',        ai: 'standard', hpMult: 1.0,  speedMult: 1.0,  scoreMult: 1.0,  traits: [], description: '日本の一般家庭で最も恐れられる黒光りの常連。ケーキの甘い匂いを嗅ぎつけて真っ先に駆けつけた。' },
+        { no: 2,  id: 'chabane',           name: 'チャバネゴキブリ',         rarity: 'N',   tint: 0xC68B3C, accentColor: 0x3A2410, scaleX: 0.72, scaleY: 0.75, pattern: 'two_lines',   ai: 'fast',     hpMult: 0.7,  speedMult: 1.35, scoreMult: 1.0,  traits: ['small'], description: '小型で素早く、驚異の繁殖力を持つ飲食店の厄介者。卵を放置すると一気に戦場が地獄になる。' },
+        { no: 3,  id: 'yamato',            name: 'ヤマトゴキブリ',           rarity: 'N',   tint: 0x3D261C, accentColor: null,     scaleX: 0.95, scaleY: 0.95, pattern: 'none',        ai: 'standard', hpMult: 1.1,  speedMult: 0.95, scoreMult: 1.2,  traits: ['ice_resist'], description: '昔ながらの日本在来種。寒さに強く、氷結剤を浴びても他の仲間より少し粘ってくる根性派。' },
+        { no: 4,  id: 'wamon',             name: 'ワモンゴキブリ',           rarity: 'N',   tint: 0x7A3818, accentColor: 0xE8B84B, scaleX: 1.25, scaleY: 1.3,  pattern: 'ring',        ai: 'tank',     hpMult: 1.5,  speedMult: 0.95, scoreMult: 1.5,  traits: [], description: '背中の輪っか模様が目印の大型種。南の地域や温かい場所を好み、体格どおりタフでしぶとい。' },
+        { no: 5,  id: 'tobiiro',           name: 'トビイロゴキブリ',         rarity: 'N',   tint: 0x8F3A22, accentColor: 0xD9A441, scaleX: 1.2,  scaleY: 1.22, pattern: 'ring',        ai: 'tank',     hpMult: 1.35, speedMult: 1.1,  scoreMult: 1.5,  traits: [], description: 'ワモンに似た赤褐色の大型種。デカさのわりに足取りが軽く、油断するとケーキ際まで迫られる。' },
+        { no: 6,  id: 'kowamon',           name: 'コワモンゴキブリ',         rarity: 'N',   tint: 0x382015, accentColor: 0xF5D042, scaleX: 0.95, scaleY: 1.0,  pattern: 'ring',        ai: 'fast',     hpMult: 1.0,  speedMult: 1.25, scoreMult: 1.3,  traits: [], description: '黒っぽい体に黄色い輪っかがクッキリ映える小柄な実力派。素早い動きで家族を翻弄する。' },
+        { no: 7,  id: 'ie',                name: 'イエゴキブリ',             rarity: 'N',   tint: 0x8C4124, accentColor: 0xF2C94C, scaleX: 0.95, scaleY: 0.95, pattern: 'ring',        ai: 'detour',   hpMult: 1.0,  speedMult: 1.05, scoreMult: 1.3,  traits: [], description: '直球すぎる名前を持つ南方の家屋害虫。警戒心が強く、正面突破を避けて回り込んでくる。' },
+        { no: 8,  id: 'morichabane',       name: 'モリチャバネゴキブリ',     rarity: 'N',   tint: 0xD19A45, accentColor: 0x3A2410, scaleX: 0.75, scaleY: 0.78, pattern: 'two_lines',   ai: 'airdrop',  hpMult: 0.8,  speedMult: 1.2,  scoreMult: 1.4,  traits: ['fly'], description: 'チャバネに瓜二つだが本来は森の住人。部屋の明かりに誘われ、なんと空から飛来してくる。' },
         // R（10種）
-        { no: 9,  id: 'satsuma',           name: 'サツマゴキブリ',           rarity: 'R',   tint: 0x26262B, accentColor: 0x5A5A66, scaleX: 1.35, scaleY: 0.95, pattern: 'rim',         ai: 'tank',     hpMult: 1.8,  speedMult: 0.75, scoreMult: 2.5,  traits: ['round'], desc: '丸みのある平べったい体の南国種。ずんぐり鈍足だが結構しぶとい。' },
-        { no: 10, id: 'urushi',            name: 'ウルシゴキブリ',           rarity: 'R',   tint: 0x140E0C, accentColor: 0xFFFFFF, scaleX: 1.05, scaleY: 1.05, pattern: 'gloss',       ai: 'fast',     hpMult: 1.2,  speedMult: 1.2,  scoreMult: 2.5,  traits: [], desc: '漆塗りのようにツヤツヤした真っ黒な体。素早く駆け抜ける光沢系レアG。' },
-        { no: 11, id: 'kyoto',             name: 'キョウトゴキブリ',         rarity: 'R',   tint: 0x6E3B23, accentColor: 0xE6C9A2, scaleX: 0.85, scaleY: 0.9,  pattern: 'rim',         ai: 'detour',   hpMult: 1.1,  speedMult: 1.1,  scoreMult: 3.0,  traits: [], desc: '淡い縁取り模様が上品な古都の名を持つ希少種。巧みに回り込んでくる。' },
-        { no: 12, id: 'himemaru',          name: 'ヒメマルゴキブリ',         rarity: 'R',   tint: 0x2A2D34, accentColor: 0x9AA5B1, scaleX: 1.15, scaleY: 0.78, pattern: 'gloss',       ai: 'tank',     hpMult: 2.0,  speedMult: 0.7,  scoreMult: 3.0,  traits: ['round', 'hard_shell'], desc: 'ダンゴムシのように丸くて硬い殻を持つ種。ノックバックしにくい。' },
-        { no: 13, id: 'oo_gokiburi',       name: 'オオゴキブリ',             rarity: 'R',   tint: 0x1E1612, accentColor: 0x4A3A32, scaleX: 1.35, scaleY: 1.4,  pattern: 'gloss',       ai: 'tank',     hpMult: 2.8,  speedMult: 0.65, scoreMult: 3.5,  traits: ['heavy'], desc: '朽ち木を食べて暮らす森の大型種。重厚な体格で押し切ろうとしてくる。' },
-        { no: 14, id: 'dubia',             name: 'デュビア',                 rarity: 'R',   tint: 0x5C4D42, accentColor: 0x8C7B6B, scaleX: 1.35, scaleY: 1.05, pattern: 'mottled',     ai: 'tank',     hpMult: 1.9,  speedMult: 0.75, scoreMult: 2.5,  traits: ['round'], desc: 'まだら模様の幅広ボディ。おとなしい性質だが耐久力はある。' },
-        { no: 15, id: 'turkistan',         name: 'トルキスタンゴキブリ',     rarity: 'R',   tint: 0xE87A24, accentColor: null,     scaleX: 0.95, scaleY: 0.95, pattern: 'none',        ai: 'fast',     hpMult: 1.0,  speedMult: 1.4,  scoreMult: 2.5,  traits: [], desc: '鮮やかなオレンジ色が目を引くスピードスター。別名レッドローチ。' },
-        { no: 16, id: 'yellow_porcelain',  name: 'イエローポーセリンローチ', rarity: 'R',   tint: 0xFFE838, accentColor: 0x2B2418, scaleX: 0.95, scaleY: 0.95, pattern: 'rim',         ai: 'fast',     hpMult: 1.0,  speedMult: 1.3,  scoreMult: 3.0,  traits: [], desc: '陶器のような鮮やかな黄色と黒縁が印象的。軽快な足取りで迫る。' },
-        { no: 17, id: 'orange_head',       name: 'オレンジヘッドローチ',     rarity: 'R',   tint: 0x2A2320, accentColor: 0xFF6B1A, scaleX: 1.15, scaleY: 1.15, pattern: 'head_accent', ai: 'detour',   hpMult: 1.4,  speedMult: 1.0,  scoreMult: 3.0,  traits: [], desc: '頭部だけが明るいオレンジ色の個性派。罠を警戒しつつ近づいてくる。' },
-        { no: 18, id: 'horaana',           name: 'ホラアナゴキブリ',         rarity: 'R',   tint: 0xB89B72, accentColor: null,     scaleX: 0.52, scaleY: 0.52, pattern: 'none',        ai: 'fast',     hpMult: 0.5,  speedMult: 1.45, scoreMult: 3.5,  traits: ['tiny'], desc: '洞窟に棲む極小サイズ種。見た目はずば抜けて小さいが、落ち着いて叩けば当たる！' },
+        { no: 9,  id: 'satsuma',           name: 'サツマゴキブリ',           rarity: 'R',   tint: 0x26262B, accentColor: 0x5A5A66, scaleX: 1.35, scaleY: 0.95, pattern: 'rim',         ai: 'tank',     hpMult: 1.8,  speedMult: 0.75, scoreMult: 2.5,  traits: ['round'], description: '九州南部〜沖縄に生息。羽がなく三葉虫のように平たく丸い体をしており、驚くと臭い液を出す。' },
+        { no: 10, id: 'urushi',            name: 'ウルシゴキブリ',           rarity: 'R',   tint: 0x140E0C, accentColor: 0xFFFFFF, scaleX: 1.05, scaleY: 1.05, pattern: 'gloss',       ai: 'fast',     hpMult: 1.2,  speedMult: 1.2,  scoreMult: 2.5,  traits: [], description: '沖縄などの民家にも現れる、漆塗りのような極上のツヤを持つ漆黒ボディ。見た目以上に機敏。' },
+        { no: 11, id: 'kyoto',             name: 'キョウトゴキブリ',         rarity: 'R',   tint: 0x6E3B23, accentColor: 0xE6C9A2, scaleX: 0.85, scaleY: 0.9,  pattern: 'rim',         ai: 'detour',   hpMult: 1.1,  speedMult: 1.1,  scoreMult: 3.0,  traits: [], description: '京都の民家で発見された希少種。和風の落ち着いた茶色だが、独特のアンモニア臭を放つツワモノ。' },
+        { no: 12, id: 'himemaru',          name: 'ヒメマルゴキブリ',         rarity: 'R',   tint: 0x2A2D34, accentColor: 0x9AA5B1, scaleX: 1.15, scaleY: 0.78, pattern: 'gloss',       ai: 'tank',     hpMult: 2.0,  speedMult: 0.7,  scoreMult: 3.0,  traits: ['round', 'hard_shell'], description: '南西諸島などに住む、驚くとダンゴムシのようにまん丸くなる変わり種。丸い背中は意外と硬い。' },
+        { no: 13, id: 'oo_gokiburi',       name: 'オオゴキブリ',             rarity: 'R',   tint: 0x1E1612, accentColor: 0x4A3A32, scaleX: 1.35, scaleY: 1.4,  pattern: 'gloss',       ai: 'tank',     hpMult: 2.8,  speedMult: 0.65, scoreMult: 3.5,  traits: ['heavy'], description: '本来は森で朽木を食べる分厚い大型種。なぜ誕生日に来たのか謎だが、重戦車並みの耐久力を誇る。' },
+        { no: 14, id: 'dubia',             name: 'デュビア',                 rarity: 'R',   tint: 0x5C4D42, accentColor: 0x8C7B6B, scaleX: 1.35, scaleY: 1.05, pattern: 'mottled',     ai: 'tank',     hpMult: 1.9,  speedMult: 0.75, scoreMult: 2.5,  traits: ['round'], description: '爬虫類のペットフードとしても有名なずんぐり体型。のんびり進むが、体格が良くてなかなか倒れない。' },
+        { no: 15, id: 'turkistan',         name: 'トルキスタンゴキブリ',     rarity: 'R',   tint: 0xE87A24, accentColor: null,     scaleX: 0.95, scaleY: 0.95, pattern: 'none',        ai: 'fast',     hpMult: 1.0,  speedMult: 1.4,  scoreMult: 2.5,  traits: [], description: '別名チュウトウゴキブリ。明るいオレンジ寄りの体色がやたら目立ち、猛スピードで駆け抜ける。' },
+        { no: 16, id: 'yellow_porcelain',  name: 'イエローポーセリンローチ', rarity: 'R',   tint: 0xFFE838, accentColor: 0x2B2418, scaleX: 0.95, scaleY: 0.95, pattern: 'rim',         ai: 'fast',     hpMult: 1.0,  speedMult: 1.3,  scoreMult: 3.0,  traits: [], description: '陶器のように艶やかなレモンイエローの珍種。ケーキの飾りと見間違えそうなほど鮮やか。' },
+        { no: 17, id: 'orange_head',       name: 'オレンジヘッドローチ',     rarity: 'R',   tint: 0x2A2320, accentColor: 0xFF6B1A, scaleX: 1.15, scaleY: 1.15, pattern: 'head_accent', ai: 'detour',   hpMult: 1.4,  speedMult: 1.0,  scoreMult: 3.0,  traits: [], description: '黒い体に蛍光オレンジの頭という派手すぎる配色。頭だけ目立つのに慎重に迂回してくる。' },
+        { no: 18, id: 'horaana',           name: 'ホラアナゴキブリ',         rarity: 'R',   tint: 0xB89B72, accentColor: null,     scaleX: 0.52, scaleY: 0.52, pattern: 'none',        ai: 'fast',     hpMult: 0.5,  speedMult: 1.45, scoreMult: 3.5,  traits: ['tiny'], description: '体長わずか約4mmの日本最小クラス。豆粒サイズでちょこまか動くため、見つけるだけで一苦労。' },
         // SR（8種）
-        { no: 19, id: 'ruri',              name: 'ルリゴキブリ',             rarity: 'SR',  tint: 0x1A6BFF, accentColor: 0x80D8FF, scaleX: 0.92, scaleY: 0.95, pattern: 'gloss',       ai: 'detour',   hpMult: 1.2,  speedMult: 1.45, scoreMult: 5.0,  traits: ['metallic'], desc: '宝石のように輝く瑠璃色の南西諸島レア種。華麗な動きで罠をかいくぐる。' },
-        { no: 20, id: 'yaeyama_madara',    name: 'ヤエヤママダラゴキブリ',   rarity: 'SR',  tint: 0x7A5C43, accentColor: 0x2E1F14, scaleX: 1.55, scaleY: 1.55, pattern: 'mottled',     ai: 'tank',     hpMult: 3.5,  speedMult: 0.75, scoreMult: 6.0,  traits: ['huge'], desc: '日本最大級を誇るまだら模様の巨体。圧倒的タフネスで正面から迫る。' },
-        { no: 21, id: 'madagascar',        name: 'マダガスカルオオゴキブリ', rarity: 'SR',  tint: 0x4A2511, accentColor: 0x1C0D05, scaleX: 1.5,  scaleY: 1.6,  pattern: 'stripe',      ai: 'tank',     hpMult: 3.8,  speedMult: 0.65, scoreMult: 6.0,  traits: ['huge', 'hiss_se'], desc: '気門から「シューッ！」と威嚇音を鳴らす超大型種。凍結と毒で削り切ろう。' },
-        { no: 22, id: 'domino',            name: 'ドミノローチ',             rarity: 'SR',  tint: 0x18181B, accentColor: 0xFFFFFF, scaleX: 1.15, scaleY: 1.0,  pattern: 'dots',        ai: 'detour',   hpMult: 1.4,  speedMult: 1.15, scoreMult: 5.0,  traits: [], desc: '白黒の水玉模様がおしゃれなインド原産種。倒すとケーキHPが少し回復する！' },
-        { no: 23, id: 'green_banana',      name: 'グリーンバナナゴキブリ',   rarity: 'SR',  tint: 0x4CE64C, accentColor: 0xD9FF66, scaleX: 0.95, scaleY: 1.05, pattern: 'gloss',       ai: 'airdrop',  hpMult: 1.1,  speedMult: 1.35, scoreMult: 5.5,  traits: ['fly'], desc: '蛍光グリーンの美しい体で天井から舞い降りる人気レア種。素早いので要注意。' },
-        { no: 24, id: 'question_mark',     name: 'クエスチョンマークローチ', rarity: 'SR',  tint: 0x1B1B1F, accentColor: 0xFFFDF0, scaleX: 1.2,  scaleY: 1.05, pattern: 'question',    ai: 'detour',   hpMult: 1.5,  speedMult: 1.3,  scoreMult: 5.5,  traits: [], desc: '背中にクッキリと「？」模様を背負う不思議なレア種。変幻自在に回り込む。' },
-        { no: 25, id: 'halloween_hissing', name: 'ハロウィンヒッシングローチ', rarity: 'SR', tint: 0xFF7A00, accentColor: 0x1A1412, scaleX: 1.35, scaleY: 1.4, pattern: 'stripe',     ai: 'tank',     hpMult: 2.6,  speedMult: 0.9,  scoreMult: 5.5,  traits: ['hiss_se'], desc: 'オレンジと黒のしま模様がハロウィン気分の威嚇G。見た目通りかなり頑丈。' },
-        { no: 26, id: 'tentou',            name: 'テントウゴキブリ',         rarity: 'SR',  tint: 0xE62E2D, accentColor: 0x141414, scaleX: 1.2,  scaleY: 0.85, pattern: 'dots',        ai: 'fast',     hpMult: 1.2,  speedMult: 1.35, scoreMult: 6.0,  traits: ['round'], desc: 'テントウムシそっくりに擬態した赤黒ドット種。可愛さに油断すると素早く抜かれる！' },
+        { no: 19, id: 'ruri',              name: 'ルリゴキブリ',             rarity: 'SR',  tint: 0x1A6BFF, accentColor: 0x80D8FF, scaleX: 0.92, scaleY: 0.95, pattern: 'gloss',       ai: 'detour',   hpMult: 1.2,  speedMult: 1.45, scoreMult: 5.0,  traits: ['metallic'], description: '石垣島や西表島に生息する「日本一美しいG」。瑠璃色の金属光沢を放ちながら素早く駆け回る。' },
+        { no: 20, id: 'yaeyama_madara',    name: 'ヤエヤママダラゴキブリ',   rarity: 'SR',  tint: 0x7A5C43, accentColor: 0x2E1F14, scaleX: 1.55, scaleY: 1.55, pattern: 'mottled',     ai: 'tank',     hpMult: 3.5,  speedMult: 0.75, scoreMult: 6.0,  traits: ['huge'], description: '体長約48mmに達する日本最大級の巨体。迫力あるまだら模様で堂々とケーキを狙う。' },
+        { no: 21, id: 'madagascar',        name: 'マダガスカルオオゴキブリ', rarity: 'SR',  tint: 0x4A2511, accentColor: 0x1C0D05, scaleX: 1.5,  scaleY: 1.6,  pattern: 'stripe',      ai: 'tank',     hpMult: 3.8,  speedMult: 0.65, scoreMult: 6.0,  traits: ['huge', 'hiss_se'], description: '翅を持たない巨大な重戦車。気門から空気を噴き出し「シューッ！」と威嚇音を鳴らす。' },
+        { no: 22, id: 'domino',            name: 'ドミノローチ',             rarity: 'SR',  tint: 0x18181B, accentColor: 0xFFFFFF, scaleX: 1.15, scaleY: 1.0,  pattern: 'dots',        ai: 'detour',   hpMult: 1.4,  speedMult: 1.15, scoreMult: 5.0,  traits: [], description: '黒地に真っ白な水玉模様が並ぶオシャレ番長。インド原産の珍種だが、なぜか日本の居間に迷い込んだ。' },
+        { no: 23, id: 'green_banana',      name: 'グリーンバナナゴキブリ',   rarity: 'SR',  tint: 0x4CE64C, accentColor: 0xD9FF66, scaleX: 0.95, scaleY: 1.05, pattern: 'gloss',       ai: 'airdrop',  hpMult: 1.1,  speedMult: 1.35, scoreMult: 5.5,  traits: ['fly'], description: '目に眩しい蛍光グリーンの美種。普段は熱帯のバナナの木などにいるが、空から急襲してくる。' },
+        { no: 24, id: 'question_mark',     name: 'クエスチョンマークローチ', rarity: 'SR',  tint: 0x1B1B1F, accentColor: 0xFFFDF0, scaleX: 1.2,  scaleY: 1.05, pattern: 'question',    ai: 'detour',   hpMult: 1.5,  speedMult: 1.3,  scoreMult: 5.5,  traits: [], description: '背中に白い「？」模様が並ぶ不思議系。なぜここに居るのか本人もわかっていないらしい。' },
+        { no: 25, id: 'halloween_hissing', name: 'ハロウィンヒッシングローチ', rarity: 'SR', tint: 0xFF7A00, accentColor: 0x1A1412, scaleX: 1.35, scaleY: 1.4, pattern: 'stripe',     ai: 'tank',     hpMult: 2.6,  speedMult: 0.9,  scoreMult: 5.5,  traits: ['hiss_se'], description: '黒とオレンジのド派手なしましま模様。誕生日なのにハロウィン気分でシューッと鳴く。' },
+        { no: 26, id: 'tentou',            name: 'テントウゴキブリ',         rarity: 'SR',  tint: 0xE62E2D, accentColor: 0x141414, scaleX: 1.2,  scaleY: 0.85, pattern: 'dots',        ai: 'fast',     hpMult: 1.2,  speedMult: 1.35, scoreMult: 6.0,  traits: ['round'], description: '丸い形も赤に黒の水玉も完全にテントウムシそっくり。可愛さに騙されて見逃すとケーキが危ない。' },
         // SSR（4種）
-        { no: 27, id: 'benieri_ruri',      name: 'ベニエリルリゴキブリ',     rarity: 'SSR', tint: 0x00A3A3, accentColor: 0xFF4522, scaleX: 1.0,  scaleY: 1.0,  pattern: 'collar',      ai: 'detour',   hpMult: 1.8,  speedMult: 1.55, scoreMult: 10.0, traits: ['metallic'], desc: '青い金属光沢に赤い襟巻きが映える幻の美麗種。超高速＆巧みな回避が厄介！' },
-        { no: 28, id: 'yoroi_mogura',      name: 'ヨロイモグラゴキブリ',     rarity: 'SSR', tint: 0x6B3B1E, accentColor: 0x3D1E0D, scaleX: 1.65, scaleY: 1.55, pattern: 'gloss',       ai: 'tank',     hpMult: 6.0,  speedMult: 0.55, scoreMult: 12.0, traits: ['huge', 'heavy', 'armor'], desc: '世界最重量の鎧をまとう重戦車SSR。凍らせないと新聞紙を弾き返す鉄壁の装甲！' },
-        { no: 29, id: 'death_head',        name: 'オオメンガタブラベルス',   rarity: 'SSR', tint: 0x8F7252, accentColor: 0x1C1410, scaleX: 1.55, scaleY: 1.65, pattern: 'skull',       ai: 'tank',     hpMult: 4.5,  speedMult: 0.85, scoreMult: 12.0, traits: ['huge'], desc: '背中にドクロ模様を宿す大迫力のSSR。巨体にしては足が速く、総力戦になる。' },
-        { no: 30, id: 'molted_white',      name: '脱皮直後の白いゴキブリ',   rarity: 'SSR', tint: 0xFFFFFF, accentColor: 0xD6F5FF, scaleX: 1.0,  scaleY: 1.05, pattern: 'white_glow',  ai: 'flee',     hpMult: 1.0,  speedMult: 1.85, scoreMult: 15.0, traits: ['metal_flee', 'ignore_cake'], desc: '脱皮したてで真っ白に輝く超レア個体！ケーキ目もくれず反対側へ猛ダッシュで逃げる。氷結や粘着で足止めして仕留めろ！' }
+        { no: 27, id: 'benieri_ruri',      name: 'ベニエリルリゴキブリ',     rarity: 'SSR', tint: 0x00A3A3, accentColor: 0xFF4522, scaleX: 1.0,  scaleY: 1.0,  pattern: 'collar',      ai: 'detour',   hpMult: 1.8,  speedMult: 1.55, scoreMult: 10.0, traits: ['metallic'], description: '宮古島などで見つかった青緑×赤オレンジ帯の宝石種。実物は国内の保護対象になるほどの超希少種。' },
+        { no: 28, id: 'yoroi_mogura',      name: 'ヨロイモグラゴキブリ',     rarity: 'SSR', tint: 0x6B3B1E, accentColor: 0x3D1E0D, scaleX: 1.65, scaleY: 1.55, pattern: 'gloss',       ai: 'tank',     hpMult: 6.0,  speedMult: 0.55, scoreMult: 12.0, traits: ['huge', 'heavy', 'armor'], description: 'オーストラリア産、世界最重量クラスの超弩級。文字通り鎧のように硬く、生半可な攻撃は跳ね返す。' },
+        { no: 29, id: 'death_head',        name: 'オオメンガタブラベルス',   rarity: 'SSR', tint: 0x8F7252, accentColor: 0x1C1410, scaleX: 1.55, scaleY: 1.65, pattern: 'skull',       ai: 'tank',     hpMult: 4.5,  speedMult: 0.85, scoreMult: 12.0, traits: ['huge'], description: '背中に不気味なドクロ模様を背負う「デスヘッドローチ」。ボス級の風格で居間を震え上がらせる。' },
+        { no: 30, id: 'molted_white',      name: '脱皮直後の白いゴキブリ',   rarity: 'SSR', tint: 0xFFFFFF, accentColor: 0xD6F5FF, scaleX: 1.0,  scaleY: 1.05, pattern: 'white_glow',  ai: 'flee',     hpMult: 1.0,  speedMult: 1.85, scoreMult: 15.0, traits: ['metal_flee', 'ignore_cake'], description: '脱皮したてで外皮が柔らかく真っ白な奇跡の個体。ケーキどころではなく、必死に逃げ出すため撃破は至難の業。' }
     ],
+
+    // 武器図鑑（既存コードの武器7種・実数値と一致）
+    WEAPON_DEX: [
+        {
+            id: 'newspaper',
+            icon: '📰',
+            name: '新聞紙',
+            costText: '無料',
+            stats: '攻撃16 / 氷結時2.5倍(40) / 卵破壊 / 空中撃ち落とし可',
+            caution: 'ケーキ危険エリア内は誤爆-2。凍っていない鎧G・ネズミには無効。',
+            flavor: '父がとっさに丸めた初期装備。結局これが一番手になじむが、硬い大物には連打が必要。'
+        },
+        {
+            id: 'spray',
+            icon: '💨',
+            name: '殺虫剤（スプレー）',
+            costText: '¥6 / 発',
+            stats: '範囲ダメージ14＋0.75秒逃走 / 長押し連射対応',
+            caution: 'ケーキに掛かると汚染-3、軍曹に当たるとHP-14の誤爆に注意。卵・ネズミ無効。',
+            flavor: '母が台所から持ってきた定番スプレー。広範囲に浴びせられるが、ケーキにかからないか内心ヒヤヒヤ。'
+        },
+        {
+            id: 'freeze',
+            icon: '❄️',
+            name: '氷結剤（冷却スプレー）',
+            costText: '¥12 / 発',
+            stats: '3.2秒凍結（ヤマトGは氷耐性で1.6秒） / 凍結中は新聞2.5倍＆鎧無効化',
+            caution: '凍った赤ちゃんGを新聞で叩くと周囲ごと連鎖粉砕！ネズミには無効。',
+            flavor: '瞬時に凍らせる冷却スプレー。足が速すぎる連中や、逃げ出す白いゴキブリを足止めする切り札。'
+        },
+        {
+            id: 'poison',
+            icon: '☠️',
+            name: '毒餌',
+            costText: '¥50（上限15個）',
+            stats: '5回有効 / 速度52%・ケーキ攻撃半減＋毒ダメージ＆強化解除',
+            caution: '毒Gのフンを食べた仲間へ毒連鎖！ケーキ中心より上は配置不可。',
+            flavor: '隙間に仕掛ける置き型トラップ。食べさせてじわじわ弱らせる、長期戦の頼もしい味方。'
+        },
+        {
+            id: 'sticky',
+            icon: '🏠',
+            name: '粘着シート',
+            costText: '¥40（上限15個）',
+            stats: '1個で最大3匹まで完全足止め / 満杯時は直接タップで片付け可',
+            caution: '警戒Gは飛び越えてくることがある。白Gの進路に置くと大活躍！ケーキ中心より上は配置不可。',
+            flavor: '床にペタッと貼る捕獲トラップ。通り道に仕掛ければ、素早い連中もピタリと足止めできる。'
+        },
+        {
+            id: 'bomb',
+            icon: '💣',
+            name: '燻煙弾（くん煙ボム）',
+            costText: '¥180（1WAVE 1回）',
+            stats: '画面内のゴキブリ＆飛来中Gを一掃する切り札',
+            caution: 'ケーキに煙ダメージ-8、軍曹は3秒避難。卵とネズミには無効。',
+            flavor: 'ケーキのことなど完全に忘れた父が、押入れの奥から引っ張り出した最終兵器。部屋ごと一気に浄化する。'
+        },
+        {
+            id: 'mousetrap',
+            icon: '🪤',
+            name: 'ネズミ捕り器',
+            costText: '¥60（最大3個・入替式）',
+            stats: 'ハツカネズミ(+¥60)・ドブネズミ(+¥100)唯一の迎撃手段',
+            caution: '4個目を置くと一番古い罠が消える。外周トラックや軍曹の近くに配置しよう。',
+            flavor: 'ガシャンと挟む物騒な仕掛け。害虫の騒ぎに便乗して現れる招かれざるネズミ対策の要。'
+        }
+    ],
+
+    // 特別枠：誕生日ストーリー＆アシダカ軍曹
+    SPECIAL_DEX: {
+        storyTitle: '🎂 誕生日の大騒動',
+        storyText: '今日は家族みんなが楽しみにしていた誕生日！テーブルの真ん中に置かれた大きなショートケーキの甘い香りに誘われ、ありとあらゆるゴキブリ軍団（ときには珍種やネズミまで！）が一斉に居間へ押し寄せてしまった。新聞紙を丸める父、スプレーを構える母、そして男の子が呼んだ心強い相棒とともに、おやつを守り抜け！',
+        sergeant: {
+            id: 'spider',
+            name: 'アシダカ軍曹（アシダカグモ）',
+            badge: '頼れる味方',
+            stats: 'コスト ¥110 / 上限 3体 / 周囲125pxを自動巡回＆拘束捕食（食後2.2秒消化）',
+            caution: '殺虫剤の誤爆（HP-14）と、軍曹を狙うドブネズミの突進には要注意！くん煙使用時は3秒間避難する。',
+            flavor: 'この家の男の子がこっそり可愛がっている巨大な益虫。見た目はちょっと怖いが、ケーキを狙う害虫たちを黙々と狩ってくれる頼れる守り神。'
+        },
+        miceNote: [
+            {
+                id: 'mouse_small',
+                name: 'ハツカネズミ',
+                tag: '招かれざる客',
+                stats: '報酬 ¥60 / 350点 / 武器無効（ネズミ捕り専用）',
+                desc: '外周の白点線トラックを高速周回し、隙を見てケーキをつまみ食い。外周にネズミ捕りを置いて迎え撃とう。'
+            },
+            {
+                id: 'mouse_big',
+                name: 'ドブネズミ',
+                tag: '軍曹の天敵',
+                stats: '報酬 ¥100 / 800点 / 軍曹を襲撃（ネズミ捕り専用）',
+                desc: '赤い予告線のあとにアシダカ軍曹へ猛突進！ネズミ捕りでのみ迎撃でき、倒すと特大ボーナスが手に入る。'
+            }
+        ]
+    },
 
     // 害虫図鑑データ（ゴキブリ・ネズミ）
     PEST_DEX: [

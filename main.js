@@ -52,9 +52,16 @@
     const startBtn = document.getElementById('start-btn');
     const openRankBtn = document.getElementById('open-rank-btn');
     const openDexBtn = document.getElementById('open-dex-btn');
+    const goDexBtn = document.getElementById('go-dex-btn');
     const dexBackBtn = document.getElementById('dex-back-btn');
+    const dexProgressEl = document.getElementById('dex-progress');
+    const dexRarityBar = document.getElementById('dex-rarity-bar');
+    const dexDevBar = document.getElementById('dex-dev-bar');
+    const dexDevUnlockBtn = document.getElementById('dex-dev-unlock-all');
+    const dexDevResetBtn = document.getElementById('dex-dev-reset');
     const dexListEl = document.getElementById('dex-list');
     const dexTabs = document.querySelectorAll('.dex-tab');
+    const dexChips = document.querySelectorAll('.dex-chip');
     const rankStartBtn = document.getElementById('rank-start-btn');
     const rankBackBtn = document.getElementById('rank-back-btn');
     const rankListEl = document.getElementById('rank-list');
@@ -76,7 +83,9 @@
         RARITY_CONFIG, ROACH_SPECIES, ROACH_SPECIES_MAP, ROACH_BY_RARITY
     } = CONFIG;
 
-    const IS_DEV = new URLSearchParams(window.location.search).get('dev') === '1';
+    // デバッグUI・テスト機能はローカル環境（localhost / 127.0.0.1 / ::1 / file://）かつ ?dev=1 のときのみ有効
+    const IS_LOCAL_HOST = ['localhost', '127.0.0.1', '::1', '[::1]', ''].includes(window.location.hostname);
+    const IS_DEV = IS_LOCAL_HOST && new URLSearchParams(window.location.search).get('dev') === '1';
 
     // ==========================================
     // localStorage 図鑑撃破データ管理（既存RANK/NAMEとは独立キー）
@@ -101,16 +110,44 @@
     }
 
     function isSpeciesSeen(speciesId) {
-        return !!(dexData[speciesId] && dexData[speciesId].kills > 0);
+        const entry = dexData[speciesId];
+        return !!(entry && (entry.discovered || entry.kills > 0));
+    }
+
+    function getSpeciesKills(speciesId) {
+        const entry = dexData[speciesId];
+        return (entry && typeof entry.kills === 'number') ? entry.kills : 0;
+    }
+
+    function getDiscoveredCount() {
+        let count = 0;
+        for (let i = 0; i < ROACH_SPECIES.length; i++) {
+            if (isSpeciesSeen(ROACH_SPECIES[i].id)) count++;
+        }
+        return count;
     }
 
     function recordSpeciesKill(speciesId) {
         if (!speciesId || !ROACH_SPECIES_MAP[speciesId]) return false;
         const wasSeen = isSpeciesSeen(speciesId);
-        if (!dexData[speciesId]) dexData[speciesId] = { kills: 0 };
-        dexData[speciesId].kills++;
+        if (!dexData[speciesId]) dexData[speciesId] = { discovered: true, kills: 0 };
+        dexData[speciesId].discovered = true;
+        dexData[speciesId].kills = (dexData[speciesId].kills || 0) + 1;
         saveDex();
         return !wasSeen;
+    }
+
+    function unlockAllDexDev() {
+        ROACH_SPECIES.forEach(s => {
+            const prevKills = getSpeciesKills(s.id);
+            dexData[s.id] = { discovered: true, kills: Math.max(1, prevKills) };
+        });
+        saveDex();
+    }
+
+    function resetDexDev() {
+        dexData = {};
+        saveDex();
     }
 
     // 未登録補正（unseenBonus）つき30種レア度抽選
@@ -236,6 +273,7 @@
     let slaps = [];
     let sparks = [];
     let sprayPuffs = [];
+    let telops = [];
 
     // タイトル画面専用の周回ジオラマ状態（中央タイトル表示の周りをぐるぐる動く）
     let TW = 400, TH = 720;
@@ -290,65 +328,248 @@
     }
     window.addEventListener('resize', resize);
 
-    let currentDexCat = 'all';
+    let currentDexTab = 'roach';
+    let currentDexRarity = 'all';
+    let dexReturnTo = 'TITLE';
 
-    function renderDex(cat = 'all') {
-        currentDexCat = cat;
-        dexTabs.forEach(tb => tb.classList.toggle('active', tb.dataset.cat === cat));
+    function renderDex(tab = currentDexTab, rarity = currentDexRarity) {
+        currentDexTab = tab;
+        currentDexRarity = rarity;
+
+        if (dexProgressEl) {
+            dexProgressEl.textContent = `発見数 ${getDiscoveredCount()} / ${ROACH_SPECIES.length}`;
+        }
+        dexTabs.forEach(tb => tb.classList.toggle('active', tb.dataset.tab === tab));
+        if (dexRarityBar) {
+            dexRarityBar.classList.toggle('hidden', tab !== 'roach');
+        }
+        dexChips.forEach(ch => ch.classList.toggle('active', ch.dataset.rarity === rarity));
+        if (dexDevBar) {
+            dexDevBar.classList.toggle('hidden', !IS_DEV);
+        }
+
         dexListEl.innerHTML = '';
-        const items = (CONFIG.PEST_DEX || []).filter(it => cat === 'all' || it.category === cat);
-        items.forEach(item => {
-            const card = document.createElement('div');
-            card.className = 'dex-item';
 
-            const head = document.createElement('div');
-            head.className = 'dex-head';
+        // 1. 害虫図鑑（全30種・発見済は説明＆ステータス常時表示、未発見は黒シルエット＆???コンパクト表示）
+        if (tab === 'roach') {
+            const list = ROACH_SPECIES.filter(s => rarity === 'all' || s.rarity === rarity);
+            list.forEach(sp => {
+                const seen = isSpeciesSeen(sp.id);
+                const killCount = getSpeciesKills(sp.id);
 
-            const cvs = document.createElement('canvas');
-            cvs.className = 'dex-thumb';
-            head.appendChild(cvs);
+                const card = document.createElement('div');
+                card.className = 'dex-item' + (seen ? ` rarity-${sp.rarity} expanded` : ' is-locked');
 
-            const meta = document.createElement('div');
-            meta.className = 'dex-meta';
+                const head = document.createElement('div');
+                head.className = 'dex-head';
 
-            const nameRow = document.createElement('div');
-            nameRow.className = 'dex-name-row';
-            const nameEl = document.createElement('span');
-            nameEl.className = 'dex-name';
-            nameEl.textContent = item.name;
-            const tagEl = document.createElement('span');
-            tagEl.className = `dex-tag ${item.tagClass || 'tag-normal'}`;
-            tagEl.textContent = item.tag;
-            nameRow.appendChild(nameEl);
-            nameRow.appendChild(tagEl);
+                const cvs = document.createElement('canvas');
+                cvs.className = 'dex-thumb';
+                head.appendChild(cvs);
 
-            const statsEl = document.createElement('div');
-            statsEl.className = 'dex-stats';
-            statsEl.textContent = item.stats;
+                const meta = document.createElement('div');
+                meta.className = 'dex-meta';
 
-            meta.appendChild(nameRow);
-            meta.appendChild(statsEl);
-            head.appendChild(meta);
+                const nameRow = document.createElement('div');
+                nameRow.className = 'dex-name-row';
 
-            const descEl = document.createElement('p');
-            descEl.className = 'dex-desc';
-            descEl.textContent = item.desc;
+                const noEl = document.createElement('span');
+                noEl.className = 'dex-no';
+                noEl.textContent = `No.${String(sp.no).padStart(2, '0')}`;
 
-            const triviaEl = document.createElement('div');
-            triviaEl.className = 'dex-trivia';
-            const tLbl = document.createElement('span');
-            tLbl.className = 'dex-trivia-lbl';
-            tLbl.textContent = '💡 豆知識';
-            triviaEl.appendChild(tLbl);
-            triviaEl.appendChild(document.createTextNode(item.trivia));
+                const rarEl = document.createElement('span');
+                rarEl.className = `dex-rarity r-${sp.rarity}`;
+                rarEl.textContent = sp.rarity;
 
-            card.appendChild(head);
-            card.appendChild(descEl);
-            card.appendChild(triviaEl);
-            dexListEl.appendChild(card);
+                const nameEl = document.createElement('span');
+                nameEl.className = 'dex-name';
+                nameEl.textContent = seen ? sp.name : '???';
 
-            Graphics.drawPestIcon(cvs, item.id);
-        });
+                nameRow.appendChild(noEl);
+                nameRow.appendChild(rarEl);
+                nameRow.appendChild(nameEl);
+
+                const killsRow = document.createElement('div');
+                killsRow.className = 'dex-kills-row';
+                const kTxt = document.createElement('span');
+                kTxt.textContent = seen
+                    ? `累計撃破: ${killCount}匹 / 報酬 ¥${sp.reward}`
+                    : '未発見（撃破して図鑑登録！）';
+                killsRow.appendChild(kTxt);
+
+                meta.appendChild(nameRow);
+                meta.appendChild(killsRow);
+                head.appendChild(meta);
+
+                card.appendChild(head);
+
+                if (seen) {
+                    const body = document.createElement('div');
+                    body.className = 'dex-body';
+                    const descEl = document.createElement('p');
+                    descEl.className = 'dex-desc';
+                    descEl.textContent = sp.description || '';
+                    body.appendChild(descEl);
+
+                    const stEl = document.createElement('div');
+                    stEl.className = 'dex-stats';
+                    const aiLabels = { standard: '通常', fast: '高速', detour: '警戒・迂回', tank: '重量級', airdrop: '空から飛来', flee: '高速逃走' };
+                    stEl.textContent = `タイプ: ${aiLabels[sp.ai] || '通常'} ／ 耐久×${sp.hpMult} ／ 速度×${sp.speedMult} ／ スコア×${sp.scoreMult}`;
+                    body.appendChild(stEl);
+                    card.appendChild(body);
+                }
+
+                dexListEl.appendChild(card);
+                Graphics.drawSpeciesIcon(cvs, sp, seen);
+            });
+        } else if (tab === 'weapon') {
+            // 2. 武器図鑑（既存武器7種：実用データ＋誕生日のドタバタフレーバー）
+            (CONFIG.WEAPON_DEX || []).forEach(w => {
+                const card = document.createElement('div');
+                card.className = 'dex-item';
+
+                const head = document.createElement('div');
+                head.className = 'dex-head';
+
+                const ico = document.createElement('div');
+                ico.className = 'dex-weapon-ico';
+                ico.textContent = w.icon;
+                head.appendChild(ico);
+
+                const meta = document.createElement('div');
+                meta.className = 'dex-meta';
+
+                const nameRow = document.createElement('div');
+                nameRow.className = 'dex-name-row';
+                const nameEl = document.createElement('span');
+                nameEl.className = 'dex-name';
+                nameEl.textContent = w.name;
+                const costEl = document.createElement('span');
+                costEl.className = 'dex-tag tag-normal';
+                costEl.textContent = w.costText;
+                nameRow.appendChild(nameEl);
+                nameRow.appendChild(costEl);
+
+                const statsEl = document.createElement('div');
+                statsEl.className = 'dex-stats';
+                statsEl.textContent = w.stats;
+
+                meta.appendChild(nameRow);
+                meta.appendChild(statsEl);
+                head.appendChild(meta);
+
+                const cautionEl = document.createElement('div');
+                cautionEl.className = 'dex-caution';
+                cautionEl.textContent = `※ ${w.caution}`;
+
+                const flavorEl = document.createElement('div');
+                flavorEl.className = 'dex-flavor';
+                flavorEl.textContent = w.flavor;
+
+                card.appendChild(head);
+                card.appendChild(cautionEl);
+                card.appendChild(flavorEl);
+                dexListEl.appendChild(card);
+            });
+        } else if (tab === 'special' && CONFIG.SPECIAL_DEX) {
+            // 3. 特別枠：誕生日ストーリー＆アシダカ軍曹（＋ネズミ参考情報）
+            const sp = CONFIG.SPECIAL_DEX;
+
+            const storyBox = document.createElement('div');
+            storyBox.className = 'dex-story-box';
+            const sTitle = document.createElement('h3');
+            sTitle.className = 'dex-story-title';
+            sTitle.textContent = sp.storyTitle;
+            const sText = document.createElement('p');
+            sText.className = 'dex-desc';
+            sText.textContent = sp.storyText;
+            storyBox.appendChild(sTitle);
+            storyBox.appendChild(sText);
+            dexListEl.appendChild(storyBox);
+
+            const sg = sp.sergeant;
+            const sgCard = document.createElement('div');
+            sgCard.className = 'dex-item rarity-SR';
+            const sgHead = document.createElement('div');
+            sgHead.className = 'dex-head';
+            const sgCvs = document.createElement('canvas');
+            sgCvs.className = 'dex-thumb';
+            sgHead.appendChild(sgCvs);
+
+            const sgMeta = document.createElement('div');
+            sgMeta.className = 'dex-meta';
+            const sgRow = document.createElement('div');
+            sgRow.className = 'dex-name-row';
+            const sgName = document.createElement('span');
+            sgName.className = 'dex-name';
+            sgName.textContent = sg.name;
+            const sgTag = document.createElement('span');
+            sgTag.className = 'dex-tag tag-ally';
+            sgTag.textContent = sg.badge;
+            sgRow.appendChild(sgName);
+            sgRow.appendChild(sgTag);
+            const sgStats = document.createElement('div');
+            sgStats.className = 'dex-stats';
+            sgStats.textContent = sg.stats;
+            sgMeta.appendChild(sgRow);
+            sgMeta.appendChild(sgStats);
+            sgHead.appendChild(sgMeta);
+
+            const sgCaution = document.createElement('div');
+            sgCaution.className = 'dex-caution';
+            sgCaution.textContent = `※ ${sg.caution}`;
+            const sgFlavor = document.createElement('div');
+            sgFlavor.className = 'dex-flavor';
+            sgFlavor.textContent = sg.flavor;
+
+            sgCard.appendChild(sgHead);
+            sgCard.appendChild(sgCaution);
+            sgCard.appendChild(sgFlavor);
+            dexListEl.appendChild(sgCard);
+            Graphics.drawPestIcon(sgCvs, 'spider');
+
+            if (sp.miceNote && sp.miceNote.length) {
+                const secLbl = document.createElement('div');
+                secLbl.className = 'dex-section-lbl';
+                secLbl.textContent = '🐭 おまけ：便乗してくる招かれざるネズミたち';
+                dexListEl.appendChild(secLbl);
+
+                sp.miceNote.forEach(m => {
+                    const mc = document.createElement('div');
+                    mc.className = 'dex-item';
+                    const mh = document.createElement('div');
+                    mh.className = 'dex-head';
+                    const mCvs = document.createElement('canvas');
+                    mCvs.className = 'dex-thumb';
+                    mh.appendChild(mCvs);
+                    const mm = document.createElement('div');
+                    mm.className = 'dex-meta';
+                    const mr = document.createElement('div');
+                    mr.className = 'dex-name-row';
+                    const mn = document.createElement('span');
+                    mn.className = 'dex-name';
+                    mn.textContent = m.name;
+                    const mt = document.createElement('span');
+                    mt.className = 'dex-tag ' + (m.id === 'mouse_big' ? 'tag-danger' : 'tag-mouse');
+                    mt.textContent = m.tag;
+                    mr.appendChild(mn); mr.appendChild(mt);
+                    const ms = document.createElement('div');
+                    ms.className = 'dex-stats';
+                    ms.textContent = m.stats;
+                    mm.appendChild(mr); mm.appendChild(ms);
+                    mh.appendChild(mm);
+                    const md = document.createElement('p');
+                    md.className = 'dex-desc';
+                    md.style.marginTop = '6px';
+                    md.textContent = m.desc;
+                    mc.appendChild(mh);
+                    mc.appendChild(md);
+                    dexListEl.appendChild(mc);
+                    Graphics.drawPestIcon(mCvs, m.id);
+                });
+            }
+        }
+
         dexListEl.scrollTop = 0;
     }
 
@@ -767,10 +988,11 @@
         }
     }
 
-    function enterDex() {
+    function enterDex(returnTo = 'TITLE') {
+        dexReturnTo = returnTo;
         mode = 'DEX';
         attractTimer = 0;
-        renderDex(currentDexCat);
+        renderDex(currentDexTab, currentDexRarity);
         hideAllOverlays();
         dexScreen.classList.remove('hidden');
     }
@@ -909,14 +1131,46 @@
     rankStartBtn.addEventListener('click', () => { Sound.init(); startGame(); });
     retryBtn.addEventListener('click', () => { Sound.init(); startGame(); });
     openRankBtn.addEventListener('click', () => { Sound.init(); enterRanking('TITLE'); });
-    openDexBtn.addEventListener('click', () => { Sound.init(); enterDex(); });
-    dexBackBtn.addEventListener('click', () => { Sound.init(); enterTitle(); });
+    openDexBtn.addEventListener('click', () => { Sound.init(); enterDex('TITLE'); });
+    if (goDexBtn) {
+        goDexBtn.addEventListener('click', () => { Sound.init(); enterDex('GAMEOVER'); });
+    }
+    dexBackBtn.addEventListener('click', () => {
+        Sound.init();
+        if (dexReturnTo === 'GAMEOVER') {
+            mode = 'GAMEOVER';
+            hideAllOverlays();
+            gameoverScreen.classList.remove('hidden');
+        } else {
+            enterTitle();
+        }
+    });
     dexTabs.forEach(tb => {
         tb.addEventListener('click', () => {
             Sound.init();
-            renderDex(tb.dataset.cat);
+            renderDex(tb.dataset.tab, currentDexRarity);
         });
     });
+    dexChips.forEach(ch => {
+        ch.addEventListener('click', () => {
+            Sound.init();
+            renderDex('roach', ch.dataset.rarity);
+        });
+    });
+    if (dexDevUnlockBtn) {
+        dexDevUnlockBtn.addEventListener('click', () => {
+            if (!IS_DEV) return;
+            unlockAllDexDev();
+            renderDex(currentDexTab, currentDexRarity);
+        });
+    }
+    if (dexDevResetBtn) {
+        dexDevResetBtn.addEventListener('click', () => {
+            if (!IS_DEV) return;
+            resetDexDev();
+            renderDex(currentDexTab, currentDexRarity);
+        });
+    }
     goRankBtn.addEventListener('click', () => { Sound.init(); enterRanking('GAMEOVER'); });
     rankBackBtn.addEventListener('click', () => {
         Sound.init();
@@ -970,6 +1224,11 @@
     function showBanner(text, color = '#ffe066', dur = 1.6) {
         bannerText = text; bannerColor = color; bannerTimer = dur;
     }
+    function pushTelop(rarity, name) {
+        if (!name) return;
+        telops.push({ rarity, name, life: 2.7, maxLife: 2.7 });
+        if (telops.length > 2) telops.shift();
+    }
     function triggerShake(dur, mag) {
         shakeTime = Math.max(shakeTime, dur);
         shakeMag = Math.max(shakeMag, mag);
@@ -1012,6 +1271,7 @@
         slaps = [];
         sparks = [];
         sprayPuffs = [];
+        telops = [];
         bombSmokeAlpha = 0;
         flashAlpha = 0;
         shakeTime = 0;
@@ -1058,7 +1318,7 @@
     // ==========================================
     // エンティティ生成（既存タイプ＆新30種マスタ両対応）
     // ==========================================
-    function spawnEnemy(typeOrSpecies, cx = null, cy = null) {
+    function spawnEnemy(typeOrSpecies, cx = null, cy = null, silentSpawn = false) {
         let species = null;
         if (typeOrSpecies && typeof typeOrSpecies === 'object' && typeOrSpecies.id) {
             species = typeOrSpecies;
@@ -1198,10 +1458,15 @@
                 hitFlash: 0
             };
             enemies.push(e);
-            if (e.rare && mode === 'PLAYING') {
-                Sound.playRare();
-                const col = e.rarity === 'SSR' ? '#ffe066' : (e.rarity === 'SR' ? '#ffd700' : '#c0d6e4');
-                addPopup(W / 2, H * 0.28, `✨ [${e.rarity}] ${e.name} 出現!`, col, e.rarity === 'SSR' ? 18 : 16);
+            if (mode === 'PLAYING' && !silentSpawn) {
+                const rc = RARITY_CONFIG[e.rarity];
+                if (rc && rc.se) Sound.playSeKey(rc.se);
+                if (traits.includes('hiss_se')) Sound.playHiss();
+                if (rc && rc.showTelop) {
+                    pushTelop(e.rarity, e.name);
+                } else if (e.rare) {
+                    addPopup(e.x, Math.max(CAKE.y + 34, Math.min(H - 34, e.y - 22)), `✨ [R] ${e.name}`, '#c0d6e4', 13);
+                }
             }
             return e;
         }
@@ -1295,6 +1560,11 @@
             angle: Math.atan2(CAKE.y - ty, CAKE.x - tx),
             species: dropSpecies
         });
+        if (dropSpecies && mode === 'PLAYING') {
+            const rc = RARITY_CONFIG[dropSpecies.rarity];
+            if (rc && rc.se) Sound.playSeKey(rc.se);
+            if (rc && rc.showTelop) pushTelop(dropSpecies.rarity, dropSpecies.name);
+        }
         Sound.playAirDrop();
         const label = (dropSpecies && dropSpecies.rarity !== 'N')
             ? `⚠ [${dropSpecies.rarity}] ${dropSpecies.name} 飛来!!`
@@ -1429,6 +1699,9 @@
 
         e.hp -= dmg;
         e.hitFlash = 0.12;
+        if (e.hp > 0 && e.traits && e.traits.includes('hiss_se') && source !== 'dot') {
+            Sound.playHiss();
+        }
         if (e.hp <= 0) killEnemy(e);
     }
 
@@ -1478,7 +1751,7 @@
             addPopup(e.x, e.y - 14, `+¥${e.reward}`, '#ffe066', 12);
         }
         if (isNewDex && mode === 'PLAYING') {
-            addPopup(e.x, e.y - 40, '📖 図鑑登録!', '#ffeaa7', 13);
+            addPopup(e.x, e.y - 40, '✨ NEW! 図鑑登録', '#ffeaa7', 14);
         }
         if (mode === 'PLAYING') updateHUD();
     }
@@ -1826,6 +2099,9 @@
         for (let i = sprayPuffs.length - 1; i >= 0; i--) {
             sprayPuffs[i].life -= dt; if (sprayPuffs[i].life <= 0) sprayPuffs.splice(i, 1);
         }
+        for (let i = telops.length - 1; i >= 0; i--) {
+            telops[i].life -= dt; if (telops[i].life <= 0) telops.splice(i, 1);
+        }
 
         if (mode === 'GO_DIVE') {
             goTimer += dt;
@@ -1933,7 +2209,7 @@
             const d = airDrops[i];
             d.timer -= dt;
             if (d.timer <= 0) {
-                const landed = spawnEnemy(d.species || ROACH_SPECIES_MAP.kuro || 'normal', d.x, d.y);
+                const landed = spawnEnemy(d.species || ROACH_SPECIES_MAP.kuro || 'normal', d.x, d.y, true);
                 if (landed) landed.speed *= 1.1;
                 spawnParticles(d.x, d.y, landed ? landed.color1 : '#52301e', 10, 80, 4);
                 triggerShake(0.1, 4);
@@ -2471,7 +2747,7 @@
         Graphics.draw(ctx, {
             W, H, CAKE, mode, goTimer, shakeTime, shakeMag,
             poops, traps, eggs, enemies, airDrops, spiders, smallMice, bigMice,
-            slaps, sparks, sprayPuffs, particles, popups,
+            slaps, sparks, sprayPuffs, particles, popups, telops,
             bombSmokeAlpha, bannerTimer, bannerColor, bannerText,
             flashAlpha, flashColor, pointer, selectedTool, canPlaceAt
         });
@@ -2503,12 +2779,12 @@
 
         const bar = document.createElement('div');
         bar.id = 'dev-bar';
-        bar.style.cssText = 'position:absolute;top:66px;right:6px;z-index:50;display:flex;flex-wrap:wrap;gap:4px;max-width:210px;justify-content:flex-end;pointer-events:auto;';
+        bar.style.cssText = 'position:absolute;top:66px;right:6px;z-index:20;display:flex;flex-wrap:wrap;gap:3px;max-width:230px;justify-content:flex-end;pointer-events:auto;';
 
         const makeBtn = (label, onClick) => {
             const b = document.createElement('button');
             b.textContent = label;
-            b.style.cssText = 'font-size:10px;font-weight:900;padding:4px 6px;border-radius:7px;border:1.5px solid #ffe066;background:rgba(20,12,8,0.86);color:#ffeaa7;cursor:pointer;font-family:inherit;';
+            b.style.cssText = 'font-size:10px;font-weight:900;padding:3px 5px;border-radius:6px;border:1.5px solid #ffe066;background:rgba(20,12,8,0.86);color:#ffeaa7;cursor:pointer;font-family:inherit;';
             b.addEventListener('click', (ev) => {
                 ev.stopPropagation();
                 Sound.init();
@@ -2517,20 +2793,34 @@
             bar.appendChild(b);
         };
 
-        const spawnByRarity = (r) => {
+        const spawnById = (id) => {
             if (mode !== 'PLAYING') startGame();
-            const list = ROACH_BY_RARITY[r] || ROACH_SPECIES;
-            spawnEnemy(list[Math.floor(Math.random() * list.length)]);
+            if (ROACH_SPECIES_MAP[id]) spawnEnemy(ROACH_SPECIES_MAP[id]);
         };
 
-        makeBtn('白G', () => { if (mode !== 'PLAYING') startGame(); spawnEnemy(ROACH_SPECIES_MAP.molted_white); });
-        makeBtn('SSR', () => spawnByRarity('SSR'));
-        makeBtn('SR', () => spawnByRarity('SR'));
-        makeBtn('R', () => spawnByRarity('R'));
-        makeBtn('極小18', () => { if (mode !== 'PLAYING') startGame(); spawnEnemy(ROACH_SPECIES_MAP.horaana); });
-        makeBtn('飛来', () => { if (mode !== 'PLAYING') startGame(); spawnEnemy(ROACH_SPECIES_MAP.green_banana); });
+        makeBtn('白G', () => spawnById('molted_white'));
+        makeBtn('紅襟', () => spawnById('benieri_ruri'));
+        makeBtn('ドクロ', () => spawnById('death_head'));
+        makeBtn('鎧', () => spawnById('yoroi_mogura'));
+        makeBtn('ドミノ', () => spawnById('domino'));
+        makeBtn('？', () => spawnById('question_mark'));
+        makeBtn('テントウ', () => spawnById('tentou'));
+        makeBtn('威嚇', () => spawnById('madagascar'));
+        makeBtn('飛来', () => spawnById('green_banana'));
+        makeBtn('ホラ18', () => spawnById('horaana'));
+        makeBtn('黄縁', () => spawnById('yellow_porcelain'));
+        makeBtn('橙頭', () => spawnById('orange_head'));
         makeBtn('+¥500', () => { gold += 500; updateHUD(); });
-        makeBtn('図鑑消', () => { dexData = {}; saveDex(); addPopup(W / 2, H * 0.4, 'DEV: 図鑑リセット', '#ffeaa7', 13); });
+        makeBtn('図鑑全開', () => {
+            unlockAllDexDev();
+            if (mode === 'DEX') renderDex(currentDexTab, currentDexRarity);
+            else addPopup(W / 2, H * 0.4, 'DEV: 図鑑全開放(30/30)', '#7bed9f', 13);
+        });
+        makeBtn('図鑑消', () => {
+            resetDexDev();
+            if (mode === 'DEX') renderDex(currentDexTab, currentDexRarity);
+            else addPopup(W / 2, H * 0.4, 'DEV: 図鑑リセット', '#ffeaa7', 13);
+        });
 
         appEl.appendChild(bar);
     }
