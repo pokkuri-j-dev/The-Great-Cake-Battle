@@ -70,7 +70,69 @@
     const resKills = document.getElementById('res-kills');
     const resRareDetail = document.getElementById('res-rare-detail');
 
-    const { COSTS, MAX_STICKIES, MAX_POISONS, MAX_SPIDERS, MAX_MOUSETRAPS, MAX_EGGS, EGG_HATCH_TIME, TRACK_MARGIN, ENEMY_TYPES, WARY, AIR_DROP } = CONFIG;
+    const {
+        COSTS, MAX_STICKIES, MAX_POISONS, MAX_SPIDERS, MAX_MOUSETRAPS, MAX_EGGS,
+        EGG_HATCH_TIME, TRACK_MARGIN, ENEMY_TYPES, WARY, AIR_DROP,
+        RARITY_CONFIG, ROACH_SPECIES, ROACH_SPECIES_MAP, ROACH_BY_RARITY
+    } = CONFIG;
+
+    const IS_DEV = new URLSearchParams(window.location.search).get('dev') === '1';
+
+    // ==========================================
+    // localStorage 図鑑撃破データ管理（既存RANK/NAMEとは独立キー）
+    // ==========================================
+    function loadDex() {
+        try {
+            const raw = localStorage.getItem(CONFIG.DEX_KEY);
+            if (raw) {
+                const parsed = JSON.parse(raw);
+                if (parsed && typeof parsed === 'object') return parsed;
+            }
+        } catch (e) {}
+        return {};
+    }
+
+    let dexData = loadDex();
+
+    function saveDex() {
+        try {
+            localStorage.setItem(CONFIG.DEX_KEY, JSON.stringify(dexData));
+        } catch (e) {}
+    }
+
+    function isSpeciesSeen(speciesId) {
+        return !!(dexData[speciesId] && dexData[speciesId].kills > 0);
+    }
+
+    function recordSpeciesKill(speciesId) {
+        if (!speciesId || !ROACH_SPECIES_MAP[speciesId]) return false;
+        const wasSeen = isSpeciesSeen(speciesId);
+        if (!dexData[speciesId]) dexData[speciesId] = { kills: 0 };
+        dexData[speciesId].kills++;
+        saveDex();
+        return !wasSeen;
+    }
+
+    // 未登録補正（unseenBonus）つき30種レア度抽選
+    function rollRoachSpecies() {
+        let totalWeight = 0;
+        const weights = new Array(ROACH_SPECIES.length);
+        for (let i = 0; i < ROACH_SPECIES.length; i++) {
+            const s = ROACH_SPECIES[i];
+            const rc = RARITY_CONFIG[s.rarity] || RARITY_CONFIG.N;
+            const tierCount = (ROACH_BY_RARITY[s.rarity] && ROACH_BY_RARITY[s.rarity].length) || 1;
+            const baseW = rc.weight / tierCount;
+            const w = isSpeciesSeen(s.id) ? baseW : baseW * rc.unseenBonus;
+            weights[i] = w;
+            totalWeight += w;
+        }
+        let r = Math.random() * totalWeight;
+        for (let i = 0; i < ROACH_SPECIES.length; i++) {
+            r -= weights[i];
+            if (r <= 0) return ROACH_SPECIES[i];
+        }
+        return ROACH_SPECIES[0];
+    }
 
     // ==========================================
     // localStorage ランキング管理
@@ -964,7 +1026,7 @@
         score = 0;
         gold = 120;
         kills = 0;
-        stats = { banana: 0, yoroi: 0, domino: 0, mouseSmall: 0, mouseBig: 0, eggDestroyed: 0 };
+        stats = { R: 0, SR: 0, SSR: 0, newDex: 0, banana: 0, yoroi: 0, domino: 0, mouseSmall: 0, mouseBig: 0, eggDestroyed: 0 };
         bombLeft = 1;
         sprayTickCd = 0;
         freezeTickCd = 0;
@@ -988,21 +1050,165 @@
         const q = [];
         const total = 6 + w * 3;
         for (let i = 0; i < total; i++) {
-            const r = Math.random();
-            if (w >= 2 && r < 0.09) q.push('yoroi');
-            else if (r < 0.16 && i > 1) q.push('banana');
-            else if (r < 0.23 && i > 2) q.push('domino');
-            else q.push('normal');
+            q.push(rollRoachSpecies());
         }
-        if (w === 1 && !q.includes('banana')) q[Math.floor(q.length * 0.65)] = 'banana';
         return q;
     }
 
     // ==========================================
-    // エンティティ生成
+    // エンティティ生成（既存タイプ＆新30種マスタ両対応）
     // ==========================================
-    function spawnEnemy(typeKey, cx = null, cy = null) {
-        const t = ENEMY_TYPES[typeKey];
+    function spawnEnemy(typeOrSpecies, cx = null, cy = null) {
+        let species = null;
+        if (typeOrSpecies && typeof typeOrSpecies === 'object' && typeOrSpecies.id) {
+            species = typeOrSpecies;
+        } else if (typeof typeOrSpecies === 'string' && ROACH_SPECIES_MAP[typeOrSpecies]) {
+            species = ROACH_SPECIES_MAP[typeOrSpecies];
+        }
+
+        // 30種マスタ経由の生成
+        if (species) {
+            // airdrop種は通常湧き（座標未指定）なら既存の天井飛来演出を経由して着地させる
+            if (species.ai === 'airdrop' && (cx === null || cy === null)) {
+                spawnAirDrop(species);
+                return null;
+            }
+
+            const base = ENEMY_TYPES.normal;
+            const traits = species.traits || [];
+            const isFlee = species.ai === 'flee';
+            const waveHpMult = 1 + (wave - 1) * 0.1;
+
+            let x = cx, y = cy;
+            let fleeFromLeft = false;
+            let fleeGoalX = 0, fleeGoalY = 0;
+            let fleePauses = null;
+
+            if (isFlee && (x === null || y === null)) {
+                fleeFromLeft = Math.random() < 0.5;
+                const minY = Math.max(CAKE.y + 68, H * 0.26);
+                const spanY = Math.max(80, H * 0.5);
+                x = fleeFromLeft ? -12 : W + 12;
+                y = minY + Math.random() * spanY;
+                fleeGoalX = fleeFromLeft ? W + 24 : -24;
+                fleeGoalY = minY + Math.random() * spanY;
+                // 画面内を横切る途中で2回、約0.5秒ずつ立ち止まってスマホでも反応しやすくする
+                fleePauses = [
+                    { pct: 0.3 + Math.random() * 0.1, done: false },
+                    { pct: 0.65 + Math.random() * 0.1, done: false }
+                ];
+            } else if (x === null || y === null) {
+                const edge = Math.random();
+                if (edge < 0.62) { x = 28 + Math.random() * (W - 56); y = H + 18; }
+                else if (edge < 0.81) { x = -18; y = H * 0.36 + Math.random() * (H * 0.56); }
+                else { x = W + 18; y = H * 0.36 + Math.random() * (H * 0.56); }
+            }
+
+            const avgScale = (species.scaleX + species.scaleY) * 0.5;
+            // No.18 ホラアナゴキブリ等の極小種も当たり判定(radius)は通常下限16を維持
+            const hitRadius = Math.max(16, Math.round(16 * Math.max(species.scaleX, species.scaleY)));
+            const isTank = species.ai === 'tank';
+            const isDetour = species.ai === 'detour';
+            const isFast = species.ai === 'fast';
+            const hasArmor = traits.includes('armor');
+            const isHuge = traits.includes('huge');
+            const isHeavy = traits.includes('heavy') || hasArmor;
+            const isHardShell = traits.includes('hard_shell');
+            const ignoreCake = traits.includes('ignore_cake') || isFlee;
+
+            const kbResist = isHeavy ? 0.85 : (isHardShell ? 0.65 : (isTank ? 0.45 : 0.1));
+            const captureTime = (isHuge || isHeavy) ? 2.2 : (isTank ? 1.45 : 0.9);
+            const cakeDmg = ignoreCake ? 0 : (hasArmor ? 22 : (isHuge ? 18 : (isTank ? 14 : (traits.includes('small') || traits.includes('tiny') ? 6 : 10))));
+            const isWary = isDetour ? true : (species.ai === 'standard' && Math.random() < WARY.chance);
+            const canLayEgg = (species.ai === 'standard' || (isFast && species.rarity === 'N')) && !ignoreCake;
+            const approachOffset = isDetour ? ((Math.random() < 0.5 ? 1 : -1) * (0.42 + Math.random() * 0.25)) : 0;
+
+            const hpVal = Math.max(12, Math.round(base.hp * species.hpMult * waveHpMult));
+            const spdVal = base.speed * species.speedMult;
+
+            const e = {
+                id: nextId++,
+                type: species.rarity === 'N' ? 'normal' : species.id,
+                speciesId: species.id,
+                speciesNo: species.no,
+                rarity: species.rarity,
+                ai: species.ai,
+                pattern: species.pattern,
+                traits,
+                name: species.name,
+                hp: hpVal,
+                maxHp: hpVal,
+                speed: spdVal,
+                baseSpeed: spdVal,
+                reward: species.reward,
+                score: Math.round(base.score * species.scoreMult),
+                cakeDmg,
+                baseCakeDmg: cakeDmg,
+                radius: hitRadius,
+                color1: species.tintCss,
+                color2: species.tintDarkCss,
+                accentCss: species.accentCss,
+                scale: avgScale,
+                baseScale: avgScale,
+                scaleX: species.scaleX,
+                scaleY: species.scaleY,
+                baseScaleX: species.scaleX,
+                baseScaleY: species.scaleY,
+                kbResist,
+                armor: hasArmor,
+                iceResist: traits.includes('ice_resist'),
+                ignoreCake,
+                rare: species.rarity !== 'N',
+                domino: species.id === 'domino',
+                zigzag: isFast || isFlee,
+                zigAmp: isFlee ? 0.72 : (isFast ? 0.42 : 0.65),
+                canLayEgg,
+                captureTime,
+                x, y,
+                angle: isFlee ? Math.atan2(fleeGoalY - y, fleeGoalX - x) : Math.atan2(CAKE.y - y, CAKE.x - x),
+                legPhase: Math.random() * 10,
+                buffed: false,
+                poisoned: false,
+                poisonTick: 0,
+                freezeTimer: 0,
+                fleeTimer: 0,
+                // 白G(No.30)の専用逃走ステート
+                fleeFromLeft,
+                fleeGoalX,
+                fleeGoalY,
+                fleePauses,
+                fleePauseTimer: 0,
+                capturedBy: null,
+                stuckTrap: null,
+                eatTimer: 0,
+                poopTimer: 2.6 + Math.random() * 2.4,
+                eggTimer: 3.5 + Math.random() * 3.5,
+                wary: isWary,
+                detourState: 'none',
+                detourTimer: 0,
+                jumpStartX: 0,
+                jumpStartY: 0,
+                jumpEndX: 0,
+                jumpEndY: 0,
+                jumpZ: 0,
+                scatterTimer: 0,
+                scatterAng: 0,
+                approachOffset,
+                zigPhase: Math.random() * Math.PI * 2,
+                hitFlash: 0
+            };
+            enemies.push(e);
+            if (e.rare && mode === 'PLAYING') {
+                Sound.playRare();
+                const col = e.rarity === 'SSR' ? '#ffe066' : (e.rarity === 'SR' ? '#ffd700' : '#c0d6e4');
+                addPopup(W / 2, H * 0.28, `✨ [${e.rarity}] ${e.name} 出現!`, col, e.rarity === 'SSR' ? 18 : 16);
+            }
+            return e;
+        }
+
+        // 従来タイプ（baby / demo / フォールバック）
+        const typeKey = typeOrSpecies || 'normal';
+        const t = ENEMY_TYPES[typeKey] || ENEMY_TYPES.normal;
         let x = cx, y = cy;
         if (x === null || y === null) {
             const edge = Math.random();
@@ -1018,6 +1224,10 @@
             ...t,
             baseSpeed: t.speed,
             baseScale: t.scale,
+            scaleX: t.scale,
+            scaleY: t.scale,
+            baseScaleX: t.scale,
+            baseScaleY: t.scale,
             baseCakeDmg: t.cakeDmg,
             hp: Math.round(t.hp * hpMult),
             maxHp: Math.round(t.hp * hpMult),
@@ -1034,16 +1244,14 @@
             eatTimer: 0,
             poopTimer: 2.6 + Math.random() * 2.4,
             eggTimer: 3.5 + Math.random() * 3.5,
-            // 警戒ジャンプ用
             wary: isWary,
-            detourState: 'none', // none -> pause -> jump -> done
+            detourState: 'none',
             detourTimer: 0,
             jumpStartX: 0,
             jumpStartY: 0,
             jumpEndX: 0,
             jumpEndY: 0,
             jumpZ: 0,
-            // 孵化散開用
             scatterTimer: 0,
             scatterAng: 0,
             approachOffset: 0,
@@ -1058,9 +1266,8 @@
         return e;
     }
 
-    // 天井からケーキ近くへ飛来するゴキブリを予約
-// 天井からフィールドのどこかへ稀に飛来するゴキブリを予約
-    function spawnAirDrop() {
+    // 天井からフィールドのどこかへ飛来するゴキブリを予約（species指定対応）
+    function spawnAirDrop(species = null) {
         const minX = TRACK_MARGIN + 22;
         const maxX = W - TRACK_MARGIN - 22;
         const minY = CAKE.y + 10;
@@ -1071,7 +1278,6 @@
         for (let tries = 0; tries < 12; tries++) {
             const rx = minX + Math.random() * (maxX - minX);
             const ry = minY + Math.random() * (maxY - minY);
-            // ケーキ本体の真上だけ避ければ、近くにも遠くにもランダムに降る
             if (Math.hypot(rx - CAKE.x, ry - CAKE.y) >= CAKE.radius + 28) {
                 tx = rx;
                 ty = ry;
@@ -1079,16 +1285,21 @@
             }
         }
 
+        const dropSpecies = species || ROACH_SPECIES_MAP.morichabane || ROACH_SPECIES_MAP.kuro || null;
         airDrops.push({
             id: nextId++,
             x: tx,
             y: ty,
             timer: AIR_DROP.dropSec,
             duration: AIR_DROP.dropSec,
-            angle: Math.atan2(CAKE.y - ty, CAKE.x - tx)
+            angle: Math.atan2(CAKE.y - ty, CAKE.x - tx),
+            species: dropSpecies
         });
         Sound.playAirDrop();
-        addPopup(tx, ty - 28, '⚠ 天井から飛来!!', '#ff6b6b', 15);
+        const label = (dropSpecies && dropSpecies.rarity !== 'N')
+            ? `⚠ [${dropSpecies.rarity}] ${dropSpecies.name} 飛来!!`
+            : '⚠ 天井から飛来!!';
+        addPopup(tx, ty - 28, label, '#ff6b6b', 15);
     }
     function spawnPoop(ownerId, x, y, isPoison) {
         poops.push({
@@ -1168,15 +1379,19 @@
         if (e.buffed) {
             e.buffed = false;
             e.scale = e.baseScale;
+            if (e.baseScaleX) e.scaleX = e.baseScaleX;
+            if (e.baseScaleY) e.scaleY = e.baseScaleY;
         }
         e.speed = e.baseSpeed * 0.52;
-        e.cakeDmg = Math.max(2, Math.round(e.baseCakeDmg * 0.5));
+        e.cakeDmg = e.baseCakeDmg > 0 ? Math.max(2, Math.round(e.baseCakeDmg * 0.5)) : 0;
         addPopup(e.x, e.y - 16, isChain ? '毒連鎖! 弱体化' : '毒状態!', '#d980fa', 12);
     }
 
     function buffEnemy(e) {
         e.buffed = true;
         e.scale = e.baseScale * 1.45;
+        if (e.baseScaleX) e.scaleX = e.baseScaleX * 1.45;
+        if (e.baseScaleY) e.scaleY = e.baseScaleY * 1.45;
         e.maxHp = Math.round(e.maxHp * 2.8);
         e.hp = e.maxHp;
         e.speed = e.baseSpeed * 1.35;
@@ -1235,25 +1450,35 @@
     }
 
     function killEnemy(e) {
+        let isNewDex = false;
         if (mode === 'PLAYING') {
             kills++;
             gold += e.reward;
             score += e.score;
+            if (e.speciesId) {
+                isNewDex = recordSpeciesKill(e.speciesId);
+                if (isNewDex) stats.newDex++;
+            }
         }
         spawnParticles(e.x, e.y, e.color1, 9, 90, 4);
 
         if (e.rare && mode === 'PLAYING') {
-            stats[e.type]++;
+            if (e.rarity && stats[e.rarity] !== undefined) stats[e.rarity]++;
+            else if (stats[e.type] !== undefined) stats[e.type]++;
             Sound.playRare();
-            triggerFlash('#55efc4', 0.3);
+            triggerFlash(e.rarity === 'SSR' ? '#ffe066' : '#55efc4', 0.3);
             if (e.domino) {
                 CAKE.hp = Math.min(CAKE.maxHp, CAKE.hp + 12);
                 addPopup(e.x, e.y - 24, `HP+12! +¥${e.reward}`, '#55efc4', 16);
             } else {
-                addPopup(e.x, e.y - 24, `RARE! +¥${e.reward}`, '#55efc4', 17);
+                const tag = e.rarity ? `${e.rarity}撃破!` : 'RARE!';
+                addPopup(e.x, e.y - 24, `${tag} +¥${e.reward}`, e.rarity === 'SSR' ? '#ffe066' : '#55efc4', 17);
             }
         } else if (mode === 'PLAYING' && e.reward >= 5) {
             addPopup(e.x, e.y - 14, `+¥${e.reward}`, '#ffe066', 12);
+        }
+        if (isNewDex && mode === 'PLAYING') {
+            addPopup(e.x, e.y - 40, '📖 図鑑登録!', '#ffeaa7', 13);
         }
         if (mode === 'PLAYING') updateHUD();
     }
@@ -1364,8 +1589,9 @@
 
         enemies.forEach(e => {
             if (e.hp > 0 && Math.hypot(e.x - px, (e.y - (e.jumpZ || 0)) - py) <= 60 + e.radius) {
-                if (e.freezeTimer <= 0) addPopup(e.x, e.y - 16, '凍結!', '#70a1ff', 12);
-                e.freezeTimer = 3.2;
+                const dur = e.iceResist ? 1.6 : 3.2;
+                if (e.freezeTimer <= 0) addPopup(e.x, e.y - 16, e.iceResist ? '氷耐性!' : '凍結!', '#70a1ff', 12);
+                e.freezeTimer = Math.max(e.freezeTimer, dur);
                 e.fleeTimer = 0;
                 // 空中で凍ったらそのまま地面に落ちる
                 if (e.detourState === 'jump') {
@@ -1544,9 +1770,10 @@
         resScore.textContent = score;
         resKills.textContent = kills;
         const lines = [];
-        if (stats.banana > 0) lines.push(`グリーンバナナG ×${stats.banana}`);
-        if (stats.yoroi > 0) lines.push(`ヨロイモグラG ×${stats.yoroi}`);
-        if (stats.domino > 0) lines.push(`ドミノローチ ×${stats.domino}`);
+        if (stats.SSR > 0) lines.push(`SSR ×${stats.SSR}`);
+        if (stats.SR > 0) lines.push(`SR ×${stats.SR}`);
+        if (stats.R > 0) lines.push(`R ×${stats.R}`);
+        if (stats.newDex > 0) lines.push(`図鑑新規 ×${stats.newDex}`);
         if (stats.eggDestroyed > 0) lines.push(`卵撃破 ×${stats.eggDestroyed}`);
         if (stats.mouseSmall > 0) lines.push(`ハツカネズミ ×${stats.mouseSmall}`);
         if (stats.mouseBig > 0) lines.push(`ドブネズミ ×${stats.mouseBig}`);
@@ -1706,9 +1933,9 @@
             const d = airDrops[i];
             d.timer -= dt;
             if (d.timer <= 0) {
-                const landed = spawnEnemy('normal', d.x, d.y);
-                landed.speed *= 1.12; // 飛来してきた勢いでちょっと素早い
-                spawnParticles(d.x, d.y, '#52301e', 10, 80, 4);
+                const landed = spawnEnemy(d.species || ROACH_SPECIES_MAP.kuro || 'normal', d.x, d.y);
+                if (landed) landed.speed *= 1.1;
+                spawnParticles(d.x, d.y, landed ? landed.color1 : '#52301e', 10, 80, 4);
                 triggerShake(0.1, 4);
                 addPopup(d.x, d.y - 16, 'ドサッ!', '#ff6b6b', 14);
                 airDrops.splice(i, 1);
@@ -1872,7 +2099,7 @@
                 continue;
             }
 
-            if (e.type !== 'baby' && mode === 'PLAYING') {
+            if (e.type !== 'baby' && !e.ignoreCake && mode === 'PLAYING') {
                 e.poopTimer -= dt;
                 if (e.poopTimer <= 0) {
                     e.poopTimer = e.poisoned ? (2.2 + Math.random() * 1.4) : (3.6 + Math.random() * 2.5);
@@ -2005,6 +2232,44 @@
                 continue;
             }
 
+            // No.30「脱皮直後の白いゴキブリ」専用AI（flee）：ケーキを無視してジグザグ＋小休止で反対側へ逃走
+            if (e.ai === 'flee') {
+                if (e.fleePauseTimer > 0) {
+                    e.fleePauseTimer -= dt;
+                    e.legPhase += dt * 10;
+                    continue;
+                }
+                if (e.fleePauses && W > 40) {
+                    const prog = e.fleeFromLeft ? (e.x / W) : ((W - e.x) / W);
+                    for (const cp of e.fleePauses) {
+                        if (!cp.done && prog >= cp.pct) {
+                            cp.done = true;
+                            e.fleePauseTimer = 0.5 + Math.random() * 0.14;
+                            addPopup(e.x, e.y - 16, '!?', '#d6f5ff', 13);
+                            break;
+                        }
+                    }
+                    if (e.fleePauseTimer > 0) continue;
+                }
+
+                const fdx = e.fleeGoalX - e.x;
+                const fdy = e.fleeGoalY - e.y;
+                e.zigPhase += dt * 7.6;
+                const fleeAng = Math.atan2(fdy, fdx) + Math.sin(e.zigPhase) * (e.zigAmp || 0.72);
+                e.angle = fleeAng;
+                e.x += Math.cos(fleeAng) * e.speed * dt;
+                e.y = Math.max(Math.max(CAKE.y + 52, 92), Math.min(H - 22, e.y + Math.sin(fleeAng) * e.speed * dt));
+                e.legPhase += dt * (e.speed * 0.58);
+
+                if ((e.fleeFromLeft && e.x > W + 18) || (!e.fleeFromLeft && e.x < -18)) {
+                    const popX = Math.max(66, Math.min(W - 66, e.x));
+                    const popY = Math.max(CAKE.y + 40, Math.min(H - 36, e.y));
+                    addPopup(popX, popY, '逃げられた！', '#d6f5ff', 16);
+                    enemies.splice(i, 1);
+                }
+                continue;
+            }
+
             const dx = CAKE.x - e.x, dy = CAKE.y - e.y;
             const dist = Math.hypot(dx, dy);
             if (dist <= CAKE.radius + e.radius - 4) {
@@ -2022,7 +2287,7 @@
             let moveAng = Math.atan2(dy, dx);
             if (e.zigzag) {
                 e.zigPhase += dt * 7;
-                moveAng += Math.sin(e.zigPhase) * 0.65;
+                moveAng += Math.sin(e.zigPhase) * (e.zigAmp || 0.65);
             }
             if (e.approachOffset) {
                 const curveFactor = Math.min(1, Math.max(0, (dist - (CAKE.radius + 18)) / 180));
@@ -2223,10 +2488,58 @@
     window.addEventListener('pointerdown', unlockAudio);
     window.addEventListener('keydown', unlockAudio);
 
+    // ?dev=1 専用のテスト出現パネル（通常プレイ時はDOMを一切生成しない）
+    function initDevTools() {
+        if (!IS_DEV || !appEl) return;
+
+        window.__DEV_SPAWN__ = (idOrNo) => {
+            if (mode !== 'PLAYING') startGame();
+            let sp = null;
+            if (typeof idOrNo === 'number') sp = ROACH_SPECIES.find(s => s.no === idOrNo);
+            else if (typeof idOrNo === 'string') sp = ROACH_SPECIES_MAP[idOrNo];
+            if (sp) return spawnEnemy(sp);
+            return null;
+        };
+
+        const bar = document.createElement('div');
+        bar.id = 'dev-bar';
+        bar.style.cssText = 'position:absolute;top:66px;right:6px;z-index:50;display:flex;flex-wrap:wrap;gap:4px;max-width:210px;justify-content:flex-end;pointer-events:auto;';
+
+        const makeBtn = (label, onClick) => {
+            const b = document.createElement('button');
+            b.textContent = label;
+            b.style.cssText = 'font-size:10px;font-weight:900;padding:4px 6px;border-radius:7px;border:1.5px solid #ffe066;background:rgba(20,12,8,0.86);color:#ffeaa7;cursor:pointer;font-family:inherit;';
+            b.addEventListener('click', (ev) => {
+                ev.stopPropagation();
+                Sound.init();
+                onClick();
+            });
+            bar.appendChild(b);
+        };
+
+        const spawnByRarity = (r) => {
+            if (mode !== 'PLAYING') startGame();
+            const list = ROACH_BY_RARITY[r] || ROACH_SPECIES;
+            spawnEnemy(list[Math.floor(Math.random() * list.length)]);
+        };
+
+        makeBtn('白G', () => { if (mode !== 'PLAYING') startGame(); spawnEnemy(ROACH_SPECIES_MAP.molted_white); });
+        makeBtn('SSR', () => spawnByRarity('SSR'));
+        makeBtn('SR', () => spawnByRarity('SR'));
+        makeBtn('R', () => spawnByRarity('R'));
+        makeBtn('極小18', () => { if (mode !== 'PLAYING') startGame(); spawnEnemy(ROACH_SPECIES_MAP.horaana); });
+        makeBtn('飛来', () => { if (mode !== 'PLAYING') startGame(); spawnEnemy(ROACH_SPECIES_MAP.green_banana); });
+        makeBtn('+¥500', () => { gold += 500; updateHUD(); });
+        makeBtn('図鑑消', () => { dexData = {}; saveDex(); addPopup(W / 2, H * 0.4, 'DEV: 図鑑リセット', '#ffeaa7', 13); });
+
+        appEl.appendChild(bar);
+    }
+
     window.addEventListener('load', () => {
         Graphics.loadImages(CONFIG.ASSETS);
         resize();
         updateHUD();
+        initDevTools();
         lastTime = performance.now();
         requestAnimationFrame(loop);
     });
