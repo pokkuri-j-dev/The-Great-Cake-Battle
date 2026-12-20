@@ -96,12 +96,33 @@ window.OYATSU_CONFIG = {
 
     // ==========================================
     // レア度設定（全30種ゴキブリ・コレクションシステム）
+    // ※出現率・解禁WAVE・1WAVE上限はここを一括調整するだけで反映
     // ==========================================
     RARITY_CONFIG: {
-        N:   { label: 'N',   weight: 90.0, unseenBonus: 1.0, auraColor: null,      se: null,         showTelop: false },
-        R:   { label: 'R',   weight: 7.0,  unseenBonus: 1.8, auraColor: 0xC0D6E4,  se: 'rare_spawn', showTelop: false },
-        SR:  { label: 'SR',  weight: 2.5,  unseenBonus: 2.5, auraColor: 0xFFD700,  se: 'sr_spawn',   showTelop: true  },
-        SSR: { label: 'SSR', weight: 0.5,  unseenBonus: 3.5, auraColor: 'rainbow', se: 'ssr_spawn',  showTelop: true  }
+        N:   { label: 'N',   weight: 92.98, unseenBonus: 1.0, minWave: 1, maxPerWave: null, auraColor: null,      se: null,         showTelop: false },
+        R:   { label: 'R',   weight: 5.2,   unseenBonus: 1.5, minWave: 1, maxPerWave: 2,    auraColor: 0xC0D6E4,  se: 'rare_spawn', showTelop: false },
+        SR:  { label: 'SR',  weight: 1.6,   unseenBonus: 2.0, minWave: 2, maxPerWave: 1,    auraColor: 0xFFD700,  se: 'sr_spawn',   showTelop: true  },
+        SSR: { label: 'SSR', weight: 0.22,  unseenBonus: 2.8, minWave: 3, maxPerWave: 1,    auraColor: 'rainbow', se: 'ssr_spawn',  showTelop: true  }
+    },
+
+    // 序盤抑制＆個別種の出現ルール（白G等の微調整用）
+    SPAWN_RULES: {
+        // 指定WAVEではN以外のレア度全体の重みに倍率を掛けて序盤のレア出過ぎを防止
+        earlyWaveRareMult: {
+            1: 0.45,
+            2: 0.75
+        },
+        // 種ごとの個別条件（minWave / weightMult / seenWeightMult / maxPerWave / maxPerRun / minWaveInterval）
+        speciesOverrides: {
+            molted_white: {
+                minWave: 3,         // 白GはWAVE 3以降に解禁（WAVE 1〜2は出現しない）
+                weightMult: 0.85,   // 未登録時のSSR枠内倍率（実質 約0.13%）
+                seenWeightMult: 1.75, // 既登録時のSSR枠内倍率（実質 約0.096%）
+                maxPerWave: 1,      // 1WAVE最大1匹
+                maxPerRun: null,    // 1プレイ上限を設ける場合は数値指定（nullで無制限）
+                minWaveInterval: 2  // 出現後は次の2WAVEを空ける（連続出現防止）
+            }
+        }
     },
 
     // 確定30種マスターデータ（起動時にCSS色文字列をキャッシュ）
@@ -226,14 +247,18 @@ window.OYATSU_CONFIG = {
                 id: 'mouse_small',
                 name: 'ハツカネズミ',
                 tag: '招かれざる客',
-                stats: '報酬 ¥60 / 350点 / 武器無効（ネズミ捕り専用）',
+                reward: 60,
+                score: 100,
+                aiLabel: '外周周回（武器無効・ネズミ捕り専用）',
                 desc: '外周の白点線トラックを高速周回し、隙を見てケーキをつまみ食い。外周にネズミ捕りを置いて迎え撃とう。'
             },
             {
                 id: 'mouse_big',
                 name: 'ドブネズミ',
                 tag: '軍曹の天敵',
-                stats: '報酬 ¥100 / 800点 / 軍曹を襲撃（ネズミ捕り専用）',
+                reward: 100,
+                score: 250,
+                aiLabel: '軍曹襲撃（武器無効・ネズミ捕り専用）',
                 desc: '赤い予告線のあとにアシダカ軍曹へ猛突進！ネズミ捕りでのみ迎撃でき、倒すと特大ボーナスが手に入る。'
             }
         ]
@@ -307,7 +332,7 @@ window.OYATSU_CONFIG = {
             name: 'ハツカネズミ',
             tag: '特殊',
             tagClass: 'tag-mouse',
-            stats: '報酬 ¥45 / 武器無効（ネズミ捕り専用）',
+            stats: '報酬 ¥60 / 100点 / 武器無効（ネズミ捕り専用）',
             desc: '外周の白点線トラックを高速周回し、隙を見ておやつをつまみ食い！新聞・スプレー・冷却・くん煙はすべて無効。外周にネズミ捕りを置こう。',
             trivia: '名前の由来は妊娠期間が約20日（二十日）であることから。1円玉ほどの小さな隙間（約1.5cm）があれば頭を通して侵入できます。'
         },
@@ -317,7 +342,7 @@ window.OYATSU_CONFIG = {
             name: 'ドブネズミ',
             tag: '強敵',
             tagClass: 'tag-danger',
-            stats: '報酬 ¥100 / 800点 / 軍曹を襲撃',
+            stats: '報酬 ¥100 / 250点 / 軍曹を襲撃',
             desc: '味方の軍曹（アシダカグモ）を狙い、赤い予告線のあとに猛スピードで突進！ネズミ捕りでのみ迎撃でき、倒すと特大ボーナスが手に入る。',
             trivia: '泳ぎが非常に得意で、3日間も泳ぎ続けられたり30秒以上潜水できる個体も。下水管を自在に移動できるため「ドブネズミ」と呼ばれます。'
         },

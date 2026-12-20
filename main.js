@@ -80,7 +80,7 @@
     const {
         COSTS, MAX_STICKIES, MAX_POISONS, MAX_SPIDERS, MAX_MOUSETRAPS, MAX_EGGS,
         EGG_HATCH_TIME, TRACK_MARGIN, ENEMY_TYPES, WARY, AIR_DROP,
-        RARITY_CONFIG, ROACH_SPECIES, ROACH_SPECIES_MAP, ROACH_BY_RARITY
+        RARITY_CONFIG, SPAWN_RULES, ROACH_SPECIES, ROACH_SPECIES_MAP, ROACH_BY_RARITY
     } = CONFIG;
 
     // デバッグUI・テスト機能はローカル環境（localhost / 127.0.0.1 / ::1 / file://）かつ ?dev=1 のときのみ有効
@@ -297,10 +297,21 @@
         return !wasSeen;
     }
 
+    function recordMouseKill(mouseId) {
+        if (!mouseId) return;
+        if (!dexData[mouseId]) dexData[mouseId] = { discovered: true, kills: 0 };
+        dexData[mouseId].discovered = true;
+        dexData[mouseId].kills = (dexData[mouseId].kills || 0) + 1;
+        saveDex();
+    }
+
     function unlockAllDexDev() {
         ROACH_SPECIES.forEach(s => {
             const prevKills = getSpeciesKills(s.id);
             dexData[s.id] = { discovered: true, kills: Math.max(1, prevKills) };
+        });
+        ['mouse_small', 'mouse_big'].forEach(mid => {
+            dexData[mid] = { discovered: true, kills: Math.max(1, getSpeciesKills(mid)) };
         });
         saveDex();
     }
@@ -310,21 +321,64 @@
         saveDex();
     }
 
-    // 未登録補正（unseenBonus）つき30種レア度抽選
-    function rollRoachSpecies() {
+    // 1プレイ内の個別種出現回数・最終出現WAVE記録（minWaveInterval / maxPerRun 判定用）
+    let speciesRunCounts = {};
+    let speciesLastWave = {};
+
+    // 未登録補正（unseenBonus）＋WAVE条件・上限つき30種レア度抽選
+    function rollRoachSpecies(currentWave = 1, waveRarityCounts = null, waveSpeciesCounts = null) {
+        const rules = SPAWN_RULES || {};
+        const earlyMultMap = rules.earlyWaveRareMult || {};
+        const earlyRareMult = (earlyMultMap[currentWave] !== undefined) ? earlyMultMap[currentWave] : 1.0;
+        const overrides = rules.speciesOverrides || {};
+
         let totalWeight = 0;
         const weights = new Array(ROACH_SPECIES.length);
         for (let i = 0; i < ROACH_SPECIES.length; i++) {
             const s = ROACH_SPECIES[i];
             const rc = RARITY_CONFIG[s.rarity] || RARITY_CONFIG.N;
+            const ov = overrides[s.id] || null;
+
+            // レア度ごとの解禁WAVE・1WAVE上限チェック
+            const reqWave = Math.max(rc.minWave || 1, (ov && ov.minWave) || 1);
+            if (currentWave < reqWave) { weights[i] = 0; continue; }
+            if (waveRarityCounts && rc.maxPerWave !== null && rc.maxPerWave !== undefined) {
+                if ((waveRarityCounts[s.rarity] || 0) >= rc.maxPerWave) { weights[i] = 0; continue; }
+            }
+
+            // 個別種の上限・再出現間隔チェック
+            if (ov) {
+                if (waveSpeciesCounts && ov.maxPerWave !== null && ov.maxPerWave !== undefined) {
+                    if ((waveSpeciesCounts[s.id] || 0) >= ov.maxPerWave) { weights[i] = 0; continue; }
+                }
+                if (ov.maxPerRun !== null && ov.maxPerRun !== undefined) {
+                    if ((speciesRunCounts[s.id] || 0) >= ov.maxPerRun) { weights[i] = 0; continue; }
+                }
+                if (ov.minWaveInterval && speciesLastWave[s.id] !== undefined) {
+                    if (currentWave - speciesLastWave[s.id] <= ov.minWaveInterval) { weights[i] = 0; continue; }
+                }
+            }
+
+            const seen = isSpeciesSeen(s.id);
             const tierCount = (ROACH_BY_RARITY[s.rarity] && ROACH_BY_RARITY[s.rarity].length) || 1;
-            const baseW = rc.weight / tierCount;
-            const w = isSpeciesSeen(s.id) ? baseW : baseW * rc.unseenBonus;
-            weights[i] = w;
-            totalWeight += w;
+            let w = rc.weight / tierCount;
+            if (!seen) w *= rc.unseenBonus;
+            if (s.rarity !== 'N') w *= earlyRareMult;
+            if (ov) {
+                const spMult = (seen && typeof ov.seenWeightMult === 'number')
+                    ? ov.seenWeightMult
+                    : (typeof ov.weightMult === 'number' ? ov.weightMult : 1.0);
+                w *= spMult;
+            }
+
+            weights[i] = Math.max(0, w);
+            totalWeight += weights[i];
         }
+        if (totalWeight <= 0) return ROACH_SPECIES[0];
+
         let r = Math.random() * totalWeight;
         for (let i = 0; i < ROACH_SPECIES.length; i++) {
+            if (weights[i] <= 0) continue;
             r -= weights[i];
             if (r <= 0) return ROACH_SPECIES[i];
         }
@@ -572,7 +626,8 @@
                     const stEl = document.createElement('div');
                     stEl.className = 'dex-stats';
                     const aiLabels = { standard: '通常', fast: '高速', detour: '警戒・迂回', tank: '重量級', airdrop: '空から飛来', flee: '高速逃走' };
-                    stEl.textContent = `タイプ: ${aiLabels[sp.ai] || '通常'} ／ 耐久×${sp.hpMult} ／ 速度×${sp.speedMult} ／ スコア×${sp.scoreMult}`;
+                    const killScore = Math.round(ENEMY_TYPES.normal.score * sp.scoreMult);
+                    stEl.textContent = `タイプ: ${aiLabels[sp.ai] || '通常'} ／ 耐久×${sp.hpMult} ／ 速度×${sp.speedMult} ／ スコア ${killScore}点`;
                     body.appendChild(stEl);
                     card.appendChild(body);
                 }
@@ -693,8 +748,10 @@
                 dexListEl.appendChild(secLbl);
 
                 sp.miceNote.forEach(m => {
+                    const killCount = getSpeciesKills(m.id);
                     const mc = document.createElement('div');
-                    mc.className = 'dex-item';
+                    mc.className = 'dex-item expanded';
+
                     const mh = document.createElement('div');
                     mh.className = 'dex-head';
                     const mImg = document.createElement('img');
@@ -702,28 +759,43 @@
                     mImg.alt = m.name;
                     mImg.src = Graphics.getPestIconDataUrl(m.id);
                     mh.appendChild(mImg);
+
                     const mm = document.createElement('div');
                     mm.className = 'dex-meta';
                     const mr = document.createElement('div');
                     mr.className = 'dex-name-row';
-                    const mn = document.createElement('span');
-                    mn.className = 'dex-name';
-                    mn.textContent = m.name;
                     const mt = document.createElement('span');
                     mt.className = 'dex-tag ' + (m.id === 'mouse_big' ? 'tag-danger' : 'tag-mouse');
                     mt.textContent = m.tag;
-                    mr.appendChild(mn); mr.appendChild(mt);
-                    const ms = document.createElement('div');
-                    ms.className = 'dex-stats';
-                    ms.textContent = m.stats;
-                    mm.appendChild(mr); mm.appendChild(ms);
+                    const mn = document.createElement('span');
+                    mn.className = 'dex-name';
+                    mn.textContent = m.name;
+                    mr.appendChild(mt);
+                    mr.appendChild(mn);
+
+                    const mkRow = document.createElement('div');
+                    mkRow.className = 'dex-kills-row';
+                    const mkTxt = document.createElement('span');
+                    mkTxt.textContent = `累計撃破: ${killCount}匹 / 報酬 ¥${m.reward}`;
+                    mkRow.appendChild(mkTxt);
+
+                    mm.appendChild(mr);
+                    mm.appendChild(mkRow);
                     mh.appendChild(mm);
+
+                    const mBody = document.createElement('div');
+                    mBody.className = 'dex-body';
                     const md = document.createElement('p');
                     md.className = 'dex-desc';
-                    md.style.marginTop = '6px';
                     md.textContent = m.desc;
+                    const ms = document.createElement('div');
+                    ms.className = 'dex-stats';
+                    ms.textContent = `タイプ: ${m.aiLabel} ／ スコア ${m.score}点`;
+                    mBody.appendChild(md);
+                    mBody.appendChild(ms);
+
                     mc.appendChild(mh);
-                    mc.appendChild(md);
+                    mc.appendChild(mBody);
                     dexListEl.appendChild(mc);
                 });
             }
@@ -1446,6 +1518,8 @@
         gold = 120;
         kills = 0;
         stats = { R: 0, SR: 0, SSR: 0, newDex: 0, banana: 0, yoroi: 0, domino: 0, mouseSmall: 0, mouseBig: 0, eggDestroyed: 0 };
+        speciesRunCounts = {};
+        speciesLastWave = {};
         bombLeft = 1;
         sprayTickCd = 0;
         freezeTickCd = 0;
@@ -1468,8 +1542,15 @@
     function buildWaveQueue(w) {
         const q = [];
         const total = 6 + w * 3;
+        const waveRarityCounts = { N: 0, R: 0, SR: 0, SSR: 0 };
+        const waveSpeciesCounts = {};
         for (let i = 0; i < total; i++) {
-            q.push(rollRoachSpecies());
+            const picked = rollRoachSpecies(w, waveRarityCounts, waveSpeciesCounts);
+            q.push(picked);
+            waveRarityCounts[picked.rarity] = (waveRarityCounts[picked.rarity] || 0) + 1;
+            waveSpeciesCounts[picked.id] = (waveSpeciesCounts[picked.id] || 0) + 1;
+            speciesRunCounts[picked.id] = (speciesRunCounts[picked.id] || 0) + 1;
+            speciesLastWave[picked.id] = w;
         }
         return q;
     }
@@ -2749,6 +2830,7 @@
                     traps.splice(tIdx, 1);
                     smallMice.splice(i, 1);
                     gold += 60; score += 100; kills++; stats.mouseSmall++;
+                    if (mode === 'PLAYING') recordMouseKill('mouse_small');
                     addPopup(t.x, t.y - 18, 'バチン! +¥60', '#ffe066', 16);
                     spawnParticles(t.x, t.y, '#dfe6e9', 12, 100, 4);
                     updateHUD();
@@ -2835,6 +2917,7 @@
                     traps.splice(tIdx, 1);
                     bigMice.splice(i, 1);
                     gold += 100; score += 250; kills++; stats.mouseBig++;
+                    if (mode === 'PLAYING') recordMouseKill('mouse_big');
                     addPopup(t.x, t.y - 20, 'ドブネズミ撃破! +¥100', '#ffe066', 17);
                     spawnParticles(t.x, t.y, '#ffeaa7', 16, 120, 5);
                     updateHUD();
